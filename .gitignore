@@ -10,3 +10,4 @@ cache/
 broadcast/
 *.ptau
 *.zkey
+generated/

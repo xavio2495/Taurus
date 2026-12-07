@@ -26,5 +26,8 @@ console.log(`setup ${(Date.now() - t) / 1000}s`);
 
 writeFileSync(`${dir}vk.json`, JSON.stringify(await snarkjs.zKey.exportVerificationKey(`${dir}auction.zkey`)));
 const groth16 = readFileSync(new URL("./node_modules/snarkjs/templates/verifier_groth16.sol.ejs", import.meta.url), "utf8");
-writeFileSync(`${dir}Groth16Verifier.sol`, await snarkjs.zKey.exportSolidityVerifier(`${dir}auction.zkey`, { groth16 }));
+const sol = await snarkjs.zKey.exportSolidityVerifier(`${dir}auction.zkey`, { groth16 });
+const generated = new URL("../contracts/src/generated/", import.meta.url).pathname;
+mkdirSync(generated, { recursive: true });
+writeFileSync(`${generated}ClearingVerifier.sol`, sol.replace("contract Groth16Verifier", "contract ClearingVerifier"));
 process.exit(0);
