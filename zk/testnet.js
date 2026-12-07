@@ -275,9 +275,9 @@ async function finish() {
   if ((await client.getBlock()).timestamp < BigInt(launched.revealEnd)) throw new Error("the reveal window is still open");
   const stranger = kept("stranger.key");
   await fund([privateKeyToAccount(stranger)], "0.0001");
-  const clone = mkdtempSync(`${process.env.TMPDIR ?? "/var/tmp"}/stranger-`);
+  const clone = mkdtempSync(`${process.env.TMPDIR ?? `${homedir()}/.cache/taurus-tmp`}/stranger-`);
   execFileSync("git", ["clone", "-q", "--depth", "1", "https://github.com/xavio2495/Taurus", clone]);
-  const out = execFileSync(`${clone}/zk/settle-stalled.sh`, [launched.auction], { env: { PATH: process.env.PATH, HOME: process.env.HOME, KEY: stranger }, stdio: ["ignore", "pipe", "inherit"] }).toString();
+  const out = execFileSync(`${clone}/zk/settle-stalled.sh`, [launched.auction], { env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, KEY: stranger }, stdio: ["ignore", "pipe", "inherit"] }).toString();
   link("settle-by-stranger", JSON.parse(out.trim().split("\n").at(-1)).hash);
   rmSync(clone, { recursive: true, force: true });
   await openPool(await chromium.launch({ executablePath: process.env.CHROMIUM }), launched);
