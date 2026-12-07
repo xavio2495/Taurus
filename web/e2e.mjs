@@ -1,12 +1,13 @@
 // A real buy and sell on the deployed site, in a headless browser whose wallet is a testnet key.
 //   flock ~/.cache/taurus-keys/keyA.lock node --dns-result-order=ipv4first e2e.mjs
+//   … node e2e.mjs refute     instead: the launcher bonds a false claim on the trap and the same wallet refutes it
 // The key stays in this process: the page only gets a window.ethereum that forwards to it.
 // Env: SITE, RPC, KEY_FILE (KEY=…), CHROMIUM (browser binary), SHOTS (screenshot folder), SPEND (OKB).
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { chromium } from "playwright-core";
-import { createPublicClient, createWalletClient, defineChain, formatEther, http } from "viem";
+import { createPublicClient, createWalletClient, defineChain, formatEther, http, parseAbi, parseEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 const SITE = process.env.SITE ?? "https://taurus.xavio.dev";
@@ -35,22 +36,7 @@ async function request({ method, params = [] }) {
   return client.request({ method, params });
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-try {
-  const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
-  const problems = [];
-  page.on("pageerror", (e) => problems.push(e.message));
-  await page.exposeFunction("walletRequest", request);
-  await page.addInitScript(() => {
-    window.ethereum = { request: (args) => window.walletRequest(args), on() {}, removeListener() {} };
-  });
-
-  const open = async (name) => {
-    await page.goto(SITE);
-    await page.getByRole("link", { name }).first().click();
-    await page.getByRole("heading", { name: "Trade" }).waitFor({ timeout: 60_000 });
-  };
-
+async function tradeRun(page, open) {
   await open(/Taurus Trap/);
   await page.getByText(/This rule has \d+ warnings above/).waitFor();
   await page.screenshot({ path: `${SHOTS}/trap.png`, fullPage: true });
@@ -82,6 +68,74 @@ try {
   // sell half of what the buy returned; cut to 6 decimals so it parses at any precision
   await trade("Sell", (Number(bought) / 2).toFixed(6));
   console.log("spent", formatEther(balance - (await client.getBalance({ address: account.address }))), "OKB net, including gas");
+}
+
+async function refuteRun(page, open) {
+  const { LaunchBond } = JSON.parse(readFileSync(new URL("../contracts/deployments/1952-launch.json", import.meta.url)));
+  const abi = parseAbi(["function post(uint256 launchId, uint8 kind, uint16 param, address currency, uint256 amount) payable returns (uint256)"]);
+  const BURN = "0x000000000000000000000000000000000000dEaD";
+  const amount = parseEther("0.0008");
+  const link = async (label, hash) => {
+    const receipt = await client.waitForTransactionReceipt({ hash });
+    assert.equal(receipt.status, "success", hash);
+    console.log(`${label} ${EXPLORER}${hash} gas ${receipt.gasUsed}`);
+    return receipt;
+  };
+  const start = await client.getBalance({ address: account.address });
+  // launch #1 is the trap; kind 2 = "the fee never rises"
+  await link("post", await wallet.writeContract({
+    address: LaunchBond, abi, functionName: "post",
+    args: [1n, 2, 0, "0x0000000000000000000000000000000000000000", amount], value: amount,
+  }));
+
+  const button = page.getByRole("button", { name: "Refute" });
+  for (let i = 0; i < 6 && !(await button.count()); i++) {
+    await open(/Taurus Trap/);
+    await button.waitFor({ timeout: 20_000 }).catch(() => {});
+  }
+  await page.screenshot({ path: `${SHOTS}/live-bond-open.png`, fullPage: true });
+  const before = sent.length;
+  await button.click();
+  await page.getByText(/^Refuted\./).waitFor({ timeout: 180_000 });
+  await page.screenshot({ path: `${SHOTS}/live-bond-refuted.png`, fullPage: true });
+  let refutation;
+  for (const hash of sent.slice(before)) refutation = await link("page", hash);
+  // Refuted(..., burned) is the last word of the bond contract's only event in that transaction
+  const log = refutation.logs.find((l) => l.address.toLowerCase() === LaunchBond.toLowerCase());
+  const burned = BigInt("0x" + log.data.slice(-64));
+  const at = refutation.blockNumber;
+  // the node asked may be a block or two behind the one that gave the receipt
+  const balanceAt = async (blockNumber, tries = 10) =>
+    client.getBalance({ address: BURN, blockNumber }).catch(async (e) => {
+      if (tries <= 1) throw e;
+      await new Promise((done) => setTimeout(done, 2000));
+      return balanceAt(blockNumber, tries - 1);
+    });
+  const [was, is] = await Promise.all([balanceAt(at - 1n), balanceAt(at)]);
+  console.log(`bond ${formatEther(amount)} OKB, event says burned ${formatEther(burned)}, burn address gained ${formatEther(is - was)} in block ${at}`);
+  assert.equal(burned, amount / 2n);
+  assert.equal(is - was, amount / 2n);
+  console.log("key A net cost", formatEther(start - (await client.getBalance({ address: account.address }))), "OKB");
+}
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+try {
+  const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+  const problems = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  await page.exposeFunction("walletRequest", request);
+  await page.addInitScript(() => {
+    window.ethereum = { request: (args) => window.walletRequest(args), on() {}, removeListener() {} };
+  });
+
+  const open = async (name) => {
+    await page.goto(SITE);
+    await page.getByRole("link", { name }).first().click();
+    await page.getByRole("heading", { name: "Trade" }).waitFor({ timeout: 60_000 });
+  };
+
+  if (process.argv[2] === "refute") await refuteRun(page, open);
+  else await tradeRun(page, open);
   assert.deepEqual(problems, []);
 } finally {
   await browser.close();
