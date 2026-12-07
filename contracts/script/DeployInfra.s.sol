@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import "forge-std/Script.sol";
+import {Tape} from "./Tape.sol";
 import {Processor} from "../infra/Processor.sol";
 import {RelayHub} from "../infra/RelayHub.sol";
 
 /// Deploys what X Layer testnet lacks. Run through script/deploy-infra.sh.
-contract DeployInfra is Script {
+contract DeployInfra is Tape {
     address constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3; // already on testnet
-
-    uint256 constant PART = 24_000;
 
     string out;
 
@@ -22,10 +20,10 @@ contract DeployInfra is Script {
 
         Processor processor = new Processor();
         _add("Processor", address(processor));
-        _tape(processor, "honest", 18, 4);
-        _tape(processor, "trap", 18, 4);
-        _tape(processor, "clearing", 360, 140);
-        _tape(processor, "funding", 40, 1);
+        _record("honest", _tape(processor, "honest", 18, 4));
+        _record("trap", _tape(processor, "trap", 18, 4));
+        _record("clearing", _tape(processor, "clearing", 360, 156));
+        _record("funding", _tape(processor, "funding", 40, 1));
         _add("RelayHub", address(new RelayHub()));
 
         _add("TestUSDT0", _v4("MockERC20", "MockERC20", abi.encode("Test USDT0", "tUSDT0", uint8(6))));
@@ -44,21 +42,7 @@ contract DeployInfra is Script {
         vm.writeJson(out, "deployments/1952.json");
     }
 
-    function _tape(Processor processor, string memory name, uint32 nIn, uint32 nOut) private {
-        bytes memory net = vm.parseBytes(vm.readFile(string.concat("netlists/", name, ".hex")));
-        uint256 id;
-        if (net.length <= PART) {
-            id = processor.tapeout(net, nIn, nOut);
-        } else {
-            for (uint256 p; p < net.length; p += PART) {
-                bytes memory part = new bytes(net.length - p < PART ? net.length - p : PART);
-                for (uint256 i; i < part.length; i++) {
-                    part[i] = net[p + i];
-                }
-                processor.stage(part);
-            }
-            id = processor.tapeoutStaged(nIn, nOut);
-        }
+    function _record(string memory name, uint256 id) private {
         out = vm.serializeUint("root", string.concat(name, "CircuitId"), id);
     }
 

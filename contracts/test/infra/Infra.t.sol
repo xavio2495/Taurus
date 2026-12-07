@@ -60,7 +60,7 @@ contract InfraTest is Test {
         Processor p = new Processor();
         bytes memory net = vm.parseBytes(vm.readFile("netlists/clearing.hex"));
         uint256 g = gasleft();
-        p.tapeout(net, 360, 140);
+        p.tapeout(net, 360, 156);
         emit log_named_uint("tapeout clearing gas", g - gasleft());
         g = gasleft();
         p.eval(1, new bytes(45));

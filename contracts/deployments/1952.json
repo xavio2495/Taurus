@@ -7,12 +7,19 @@
   "RelayHub": "0xf71bC3398FD37f7Bf43cc3f7f7Ccb0fBD2265913",
   "StateView": "0x9D244926160Bcbb9f9a2fe8eD633ab5BbB4bD069",
   "TestUSDT0": "0x4C8224eE82dB7Cf386520F2e88C8845f7F9713A4",
-  "clearingCircuitId": 3,
+  "clearingCircuitId": 5,
   "fundingCircuitId": 4,
   "honestCircuitId": 1,
   "trapCircuitId": 2,
   "ClearingVerifier": "0x7e5f5ef8137e2c70881d5518bd674eb4e248b14b",
   "PoseidonT5": "0x58d3fa00d37bc75f0215c7d1e0bc401e6c3d5677",
   "OpeningAuction": "0xf00c1f19fe139f6c5d6f158c6e456f4dcb93cab8",
-  "openingAuctionBlock": 48216394
+  "openingAuctionBlock": 48216394,
+  "supersededClearingCircuitIds": [
+    3
+  ],
+  "proofNetlistSha256": {
+    "clearing": "fb3001e2a3387250f0ff9d425ad31848ab8fb9e0e6b21df1e4528cdb24f5b4b1",
+    "funding": "608dda05685eb6b336892078d7044717cec27333e8209809de4fbedcefa28af7"
+  }
 }

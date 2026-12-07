@@ -42,7 +42,7 @@ contract ConformanceTest is Test {
 
     function test_clearing() public {
         _both("funding", 40, 1, 32);
-        _both("clearing", 360, 140, 3);
+        _both("clearing", 360, 156, 3);
     }
 
     /// circuits other people taped out on mainnet
