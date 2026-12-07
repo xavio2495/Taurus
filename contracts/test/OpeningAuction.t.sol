@@ -17,10 +17,33 @@ contract Token {
         return true;
     }
 
-    function transferFrom(address from, address to, uint256 v) external returns (bool) {
+    function transferFrom(address from, address to, uint256 v) external virtual returns (bool) {
         balanceOf[from] -= v;
         balanceOf[to] += v;
         return true;
+    }
+}
+
+// takes one tick out of every transferFrom
+contract FeeToken is Token {
+    function transferFrom(address from, address to, uint256 v) external override returns (bool) {
+        balanceOf[from] -= v;
+        balanceOf[to] += v - 1e12;
+        return true;
+    }
+}
+
+// cannot be paid by a push
+contract Refuser {
+    bool open;
+
+    receive() external payable {
+        require(open);
+    }
+
+    function collect(OpeningAuction auction) external {
+        open = true;
+        auction.claimRefund();
     }
 }
 
@@ -30,6 +53,11 @@ contract OpeningAuctionTest is Test {
     uint256 constant TICK = 1e12;
     uint256 constant FORFEIT_BPS = 1000;
     address constant SELLER = address(0x5e11);
+    // seconds after creation
+    uint256 constant COMMIT_END = 100;
+    uint256 constant PROVE_END = COMMIT_END + 10 minutes;
+    uint256 constant REVEAL_END = PROVE_END + 1 days;
+    uint256 constant VOID_AT = REVEAL_END + 1 days;
 
     struct Proof {
         uint256[2] a;
@@ -39,6 +67,7 @@ contract OpeningAuctionTest is Test {
     }
 
     string json;
+    uint256 start;
     Token token;
     OpeningAuction auction;
     uint256[] price;
@@ -57,6 +86,7 @@ contract OpeningAuctionTest is Test {
         deposit = vm.parseJsonUintArray(json, ".deposit");
         commitment = vm.parseJsonUintArray(json, ".commitment");
         token = new Token();
+        start = block.timestamp;
         auction = new OpeningAuction(_config(address(0)));
         token.mint(address(auction), _config(address(0)).supplyLots * LOT);
     }
@@ -74,10 +104,10 @@ contract OpeningAuctionTest is Test {
             reservePrice: vm.parseJsonUint(json, ".reserve"),
             minDepositTicks: 100,
             forfeitBps: FORFEIT_BPS,
-            commitEnd: block.timestamp + 100,
-            proveEnd: block.timestamp + 200,
-            revealEnd: block.timestamp + 300,
-            voidAt: block.timestamp + 400
+            commitEnd: block.timestamp + COMMIT_END,
+            proveEnd: block.timestamp + PROVE_END,
+            revealEnd: block.timestamp + REVEAL_END,
+            voidAt: block.timestamp + VOID_AT
         });
     }
 
@@ -87,6 +117,21 @@ contract OpeningAuctionTest is Test {
             vm.deal(who, deposit[i] * TICK);
             vm.prank(who);
             auction.commit{value: deposit[i] * TICK}(commitment[i], deposit[i] * TICK);
+        }
+    }
+
+    function _at(uint256 secondsAfterCreation) internal {
+        vm.warp(start + secondsAfterCreation);
+    }
+
+    // bids 0 (underfunded) and 13 (below the reserve) are invalid
+    function _forfeitOf(uint256 i) internal view returns (uint256) {
+        return deposit[i] * TICK * FORFEIT_BPS / 10_000;
+    }
+
+    function _revealValid(bool skipTwo) internal {
+        for (uint256 i = 0; i < 16; i++) {
+            if (i != 0 && i != 13 && !(skipTwo && (i == 1 || i == 14))) auction.reveal(i, price[i], qty[i], salt[i]);
         }
     }
 
@@ -125,7 +170,7 @@ contract OpeningAuctionTest is Test {
 
     function test_sealedSettleAndClaims() public {
         _commitAll();
-        skip(100);
+        _at(COMMIT_END);
         Proof memory p = _proof(".sealedProof");
         uint256 g = gasleft();
         _settle(p);
@@ -137,6 +182,8 @@ contract OpeningAuctionTest is Test {
         assertEq(auction.allocation(14), qty[14]);
         assertLt(auction.allocation(5), qty[5], "last tied bid is partly filled");
         _claimAll();
+        assertEq(address(uint160(bidder[0])).balance, deposit[0] * TICK - _forfeitOf(0), "underfunded bid forfeits");
+        assertEq(address(uint160(bidder[13])).balance, deposit[13] * TICK - _forfeitOf(13), "below reserve forfeits");
         assertEq(token.balanceOf(address(uint160(bidder[1]))), qty[1] * LOT);
         assertEq(address(uint160(bidder[1])).balance, (deposit[1] - qty[1] * clearing) * TICK);
         vm.expectRevert(OpeningAuction.Done.selector);
@@ -152,10 +199,10 @@ contract OpeningAuctionTest is Test {
 
     function test_changedResultOrProofRejected() public {
         _commitAll();
-        skip(100);
+        _at(COMMIT_END);
         Proof memory p = _proof(".sealedProof");
         uint256 result = p.result;
-        for (uint256 bit = 0; bit < 140; bit += 13) {
+        for (uint256 bit = 0; bit < 156; bit += 13) {
             p.result = result ^ (1 << bit);
             vm.expectRevert(OpeningAuction.BadProof.selector);
             _settle(p);
@@ -168,16 +215,18 @@ contract OpeningAuctionTest is Test {
 
     function test_fallbackRevealSettleForfeit() public {
         _commitAll();
-        skip(200);
+        _at(PROVE_END);
         Proof memory sealedProof = _proof(".sealedProof");
         vm.expectRevert(OpeningAuction.WrongPhase.selector);
         _settle(sealedProof);
         vm.expectRevert(OpeningAuction.BadOpening.selector);
         auction.reveal(0, price[0] + 1, qty[0], salt[0]);
-        for (uint256 i = 0; i < 16; i++) {
-            if (i != 1 && i != 14) auction.reveal(i, price[i], qty[i], salt[i]);
-        }
-        skip(100);
+        vm.expectRevert(OpeningAuction.BadOpening.selector);
+        auction.reveal(0, price[0], qty[0], salt[0]);
+        vm.expectRevert(OpeningAuction.BadOpening.selector);
+        auction.reveal(13, price[13], qty[13], salt[13]);
+        _revealValid(true);
+        _at(REVEAL_END);
         vm.expectRevert(OpeningAuction.WrongPhase.selector);
         auction.reveal(1, price[1], qty[1], salt[1]);
         // leaving out the unrevealed bids is mandatory: the proof over all bids no longer fits
@@ -200,15 +249,13 @@ contract OpeningAuctionTest is Test {
         _commitAll();
         vm.expectRevert(OpeningAuction.WrongPhase.selector);
         auction.claim(0);
-        skip(200);
-        for (uint256 i = 0; i < 16; i++) {
-            auction.reveal(i, price[i], qty[i], salt[i]);
-        }
-        skip(200);
+        _at(PROVE_END);
+        _revealValid(false);
+        _at(VOID_AT);
         Proof memory p = _proof(".openProof");
         vm.expectRevert(OpeningAuction.WrongPhase.selector);
         _settle(p);
-        assertEq(_claimAll(), 0);
+        assertEq(_claimAll(), _forfeitOf(0) + _forfeitOf(13), "only the invalid bids pay");
     }
 
     function test_commitRules() public {
@@ -228,7 +275,7 @@ contract OpeningAuctionTest is Test {
         }
         vm.expectRevert(OpeningAuction.Full.selector);
         auction.commit{value: 100 * TICK}(99, 100 * TICK);
-        skip(100);
+        _at(COMMIT_END);
         vm.expectRevert(OpeningAuction.WrongPhase.selector);
         auction.commit{value: 100 * TICK}(99, 100 * TICK);
         OpeningAuction unfunded = new OpeningAuction(_config(address(0)));
@@ -251,13 +298,13 @@ contract OpeningAuctionTest is Test {
         vm.expectRevert(OpeningAuction.Full.selector);
         auction.commit{value: minimum}(99, minimum);
 
-        skip(300);
+        _at(REVEAL_END);
         uint256 beforeSettle = vm.snapshotState();
         _settle(_proof(".emptyProof"));
         _assertSpamCost(spammer, minimum);
 
         vm.revertToState(beforeSettle);
-        skip(100);
+        _at(VOID_AT);
         _assertSpamCost(spammer, minimum);
     }
 
@@ -272,6 +319,110 @@ contract OpeningAuctionTest is Test {
         assertEq(address(auction).balance, 0);
     }
 
+    // H1: a launcher cannot leave bidders a one second reveal window or take their whole deposit
+    function test_windowsAndForfeitAreBounded() public {
+        OpeningAuction.Config memory c = _config(address(0));
+        c.revealEnd = c.proveEnd + 1;
+        _rejects(c);
+        c = _config(address(0));
+        c.forfeitBps = 10_000;
+        _rejects(c);
+        c = _config(address(0));
+        c.forfeitBps = 499;
+        _rejects(c);
+        c = _config(address(0));
+        c.proveEnd = c.commitEnd + 10 minutes - 1;
+        _rejects(c);
+        c = _config(address(0));
+        c.proveEnd = c.commitEnd + 1 days + 1;
+        _rejects(c);
+        c = _config(address(0));
+        c.voidAt = c.revealEnd + 1 days - 1;
+        _rejects(c);
+    }
+
+    function _rejects(OpeningAuction.Config memory c) internal {
+        vm.expectRevert(OpeningAuction.BadConfig.selector);
+        new OpeningAuction(c);
+    }
+
+    // H2: bids priced under the reserve settle, sell nothing and each lose forfeitBps
+    function test_squattingBelowReserveCostsForfeit() public {
+        uint256[] memory commitments = vm.parseJsonUintArray(json, ".squatCommitment");
+        uint256 amount = 100 * TICK;
+        for (uint256 i = 0; i < 16; i++) {
+            address who = address(uint160(0x2000 + i));
+            vm.deal(who, amount);
+            vm.prank(who);
+            auction.commit{value: amount}(commitments[i], amount);
+        }
+        _at(COMMIT_END);
+        _settle(_proof(".squatProof"));
+        assertEq(auction.clearingPrice(), 0);
+        _withdraw();
+        for (uint256 i = 0; i < 16; i++) {
+            auction.claim(i);
+            assertEq(address(uint160(0x2000 + i)).balance, amount * (10_000 - FORFEIT_BPS) / 10_000);
+        }
+        assertEq(SELLER.balance, 16 * amount * FORFEIT_BPS / 10_000);
+        assertEq(address(auction).balance, 0);
+    }
+
+    function _commitAs(address who, uint256 commitment_, uint256 ticks) internal {
+        vm.deal(who, ticks * TICK);
+        vm.prank(who);
+        auction.commit{value: ticks * TICK}(commitment_, ticks * TICK);
+    }
+
+    // H2: when full, a strictly larger deposit takes the slot of the smallest (the latest of equals)
+    function test_largerDepositEvictsTheSmallest() public {
+        Refuser refuser = new Refuser();
+        for (uint256 i = 0; i < 14; i++) {
+            _commitAs(address(uint160(0x3000 + i)), i + 1, 500);
+        }
+        _commitAs(address(0xAAA), 100, 200);
+        _commitAs(address(refuser), 101, 200);
+        vm.deal(address(0xBBB), 200 * TICK);
+        vm.prank(address(0xBBB));
+        vm.expectRevert(OpeningAuction.Full.selector);
+        auction.commit{value: 200 * TICK}(102, 200 * TICK);
+
+        // the latest of the two smallest goes first; it refuses the push, so it is owed instead
+        vm.expectEmit(true, true, false, true);
+        emit OpeningAuction.Evicted(15, address(refuser), 200 * TICK);
+        _commitAs(address(0xBBB), 102, 201);
+        assertEq(auction.refunds(address(refuser)), 200 * TICK);
+        // then the other one, which is paid at once
+        _commitAs(address(0xCCC), 103, 300);
+        assertEq(address(0xAAA).balance, 200 * TICK);
+        (address holder, uint32 ticks,,, uint256 c) = auction.bids(14);
+        assertEq(holder, address(0xCCC));
+        assertEq(ticks, 300);
+        assertEq(c, 103);
+        assertEq(auction.bidCount(), 16);
+
+        refuser.collect(auction);
+        assertEq(address(refuser).balance, 200 * TICK);
+        _at(VOID_AT);
+        for (uint256 i = 0; i < 16; i++) {
+            auction.claim(i);
+        }
+        _withdraw();
+        assertEq(address(auction).balance, 0, "every wei accounted for");
+    }
+
+    // L1: a currency that keeps a fee credits only what arrived
+    function test_depositIsWhatArrives() public {
+        FeeToken usd = new FeeToken();
+        auction = new OpeningAuction(_config(address(usd)));
+        token.mint(address(auction), vm.parseJsonUint(json, ".supply") * LOT);
+        usd.mint(address(this), 301 * TICK);
+        auction.commit(1, 301 * TICK);
+        (, uint32 ticks,,,) = auction.bids(0);
+        assertEq(ticks, 300);
+        assertEq(usd.balanceOf(address(auction)), 300 * TICK);
+    }
+
     function test_erc20Currency() public {
         Token usd = new Token();
         auction = new OpeningAuction(_config(address(usd)));
@@ -282,7 +433,7 @@ contract OpeningAuctionTest is Test {
             vm.prank(who);
             auction.commit(commitment[i], deposit[i] * TICK);
         }
-        skip(100);
+        _at(COMMIT_END);
         _settle(_proof(".sealedProof"));
         _withdraw();
         for (uint256 i = 0; i < 16; i++) {
