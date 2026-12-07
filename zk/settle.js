@@ -1,13 +1,16 @@
 // Settle an auction from chain data: node settle.js <auction>
 // Before proveEnd this is the prover: it opens the sealed openings sent through the hub (needs PROVER_SECRET and
 // HUB). After revealEnd the openings come from the Revealed events, so anyone can run it.
-// Env: RPC, KEY, FROM_BLOCK, HUB, PROVER_SECRET.   node settle.js --pubkey prints the key to pin in an auction.
+// Env: RPC, KEY, FROM_BLOCK, HUB, PROVER_SECRET.
+// Proving needs only `npm ci`: the testnet proving key and witness generator are downloaded from
+// https://github.com/xavio2495/Taurus/releases/tag/auction-keys-1952-v2 and checked against pinned hashes.   node settle.js --pubkey prints the key to pin in an auction.
 import { createPublicClient, createWalletClient, http, parseAbi, defineChain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { commitment } from "./auction.js";
 import { relayAbi, routeFor } from "../web/app/auction/bidder.ts";
 import { endpointId, openOpening, proverPublicKey } from "../web/app/auction/seal.ts";
 import { prove } from "./prove.js";
+import { RELEASE } from "./release.js";
 
 const abi = parseAbi([
   "struct Config { address token; address currency; address seller; address verifier; bytes32 proverKey; uint256 lot; uint256 tick; uint256 supplyLots; uint256 reservePrice; uint256 minDepositTicks; uint256 forfeitBps; uint256 commitEnd; uint256 proveEnd; uint256 revealEnd; uint256 voidAt; }",
@@ -78,7 +81,11 @@ const bids = openings.map((o, i) =>
 const { a, b, c, result } = await prove({ bids, reserve: config.reservePrice, supply: config.supplyLots });
 
 const account = privateKeyToAccount(KEY);
-const { request } = await client.simulateContract({ account, address, abi, functionName: "settle", args: [a, b, c, BigInt(result)] });
+const call = { account, address, abi, functionName: "settle", args: [a, b, c, BigInt(result)] };
+const { request } = await client.simulateContract(call).catch((e) => {
+  if (/BadProof/.test(e.message)) throw new Error(`the proof was refused: this auction's verifier needs its own proving key. For testnet auctions delete out/auction.zkey and out/auction_js, so that the key from ${RELEASE} is used.`);
+  throw e;
+});
 const hash = await createWalletClient({ account, chain, transport: http(RPC) }).writeContract(request);
 const receipt = await client.waitForTransactionReceipt({ hash });
 console.log(JSON.stringify({ hash, status: receipt.status, gasUsed: String(receipt.gasUsed) }));

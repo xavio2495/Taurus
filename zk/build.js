@@ -1,5 +1,7 @@
 // netlists -> circom -> R1CS -> Groth16 keys -> Solidity verifier, all under out/.
-// Needs the circom compiler (CIRCOM, default "circom") and a powers-of-tau file (PTAU) of at least 2^17.
+// Needs the circom compiler (CIRCOM, default "circom") and a prepared powers-of-tau file (PTAU) of at least 2^16;
+// the published key uses https://circom.info/powersOfTau28_hez_final_16.ptau. BEACON=drand closes a new key
+// with the randomness of a drand round published after the contribution.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -25,8 +27,14 @@ if (process.env.ZKEY && existsSync(zkey)) {
   const t = Date.now();
   await snarkjs.zKey.newZKey(`${dir}auction.r1cs`, PTAU, `${dir}auction_0.zkey`);
   // shortcut: one local contribution, so whoever ran this could forge proofs; run a multi-party ceremony before mainnet
-  await snarkjs.zKey.contribute(`${dir}auction_0.zkey`, zkey, "dev", randomBytes(64).toString("hex"));
+  await snarkjs.zKey.contribute(`${dir}auction_0.zkey`, `${dir}auction_1.zkey`, "taurus testnet", randomBytes(64).toString("hex"));
+  if (process.env.BEACON === "drand") {
+    const { round, randomness } = await (await fetch("https://api.drand.sh/public/latest")).json();
+    await snarkjs.zKey.beacon(`${dir}auction_1.zkey`, zkey, `drand round ${round}`, randomness, 10);
+    console.log(`beacon: drand round ${round}, ${randomness}`);
+  } else copyFileSync(`${dir}auction_1.zkey`, zkey);
   rmSync(`${dir}auction_0.zkey`);
+  rmSync(`${dir}auction_1.zkey`);
   console.log(`setup ${(Date.now() - t) / 1000}s`);
 }
 if (zkey !== `${dir}auction.zkey`) copyFileSync(zkey, `${dir}auction.zkey`);
