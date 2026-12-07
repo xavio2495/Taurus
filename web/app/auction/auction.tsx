@@ -362,7 +362,8 @@ export function Auction({ auction }: { auction?: Address }) {
       <details className="mt-6 text-sm">
         <summary className="font-semibold">What you are trusting</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>The Taurus prover can read your bid once sent; the launcher and the public cannot.</li>
+          <li>Until bidding closes your bid is time-locked: nobody can read it, the Taurus prover included. This relies on the drand randomness network keeping its key split and running.</li>
+          <li>After closing, the prover can read your bid; the launcher and the public cannot.</li>
           <li>A bid that is invalid or never opened loses {cost}% of its deposit.</li>
           <li>The proof key&apos;s first setup phase is a public ceremony; the second had a single contributor, which is fine on testnet only.</li>
           <li>If no proof arrives, someone with several bids can choose which to reveal, at {cost}% for each one withheld.</li>

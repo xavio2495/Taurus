@@ -11,6 +11,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { commitment } from "./auction.js";
 import { relayAbi, routeFor } from "../web/app/auction/bidder.ts";
 import { endpointId, openOpening, proverPublicKey, sealReceipt } from "../web/app/auction/seal.ts";
+import { unlock } from "../web/app/auction/timelock.ts";
 import { prove } from "./prove.js";
 import { RELEASE } from "./release.js";
 
@@ -90,16 +91,22 @@ if (now >= config.commitEnd && now < config.proveEnd) {
   if (!HUB || !PROVER_SECRET) throw new Error("the sealed path needs HUB and PROVER_SECRET");
   if (proverPublicKey(PROVER_SECRET) !== config.proverKey) throw new Error("PROVER_SECRET does not match the auction's prover key");
   const sent = await sealedMessages();
-  openings = onChain.map(([bidder, , , , c], i) => {
+  openings = [];
+  for (const [i, [bidder, , , , c]] of onChain.entries()) {
     // anyone can write to the inbox: only a message that opens and matches the commitment counts
     const route = routeFor(chain.id, HUB, address, bidder, c);
+    let found;
     for (const { args } of sent) {
       if (args.from.toLowerCase() !== bidder.toLowerCase() || args.ref !== route.ref) continue;
-      const o = openOpening(PROVER_SECRET, route, args.payload);
-      if (o && commitment({ ...o, bidder }) === c) return o;
+      // throws while the drand round is not out, and then there is nothing to do but try again
+      const sealed = await unlock(args.payload, config.commitEnd);
+      const o = sealed && openOpening(PROVER_SECRET, route, sealed);
+      if (o && commitment({ ...o, bidder }) === c) found = o;
+      if (found) break;
     }
-    throw new Error(`no opening for bid ${i} (${bidder}); wait for the reveal fallback`);
-  });
+    if (!found) throw new Error(`no opening for bid ${i} (${bidder}); wait for the reveal fallback`);
+    openings.push(found);
+  }
 } else if (now >= config.revealEnd && now < config.voidAt) {
   const revealed = await revealedEvents(onChain.filter(([, , isRevealed]) => isRevealed).length);
   openings = onChain.map(([, , isRevealed], i) => {

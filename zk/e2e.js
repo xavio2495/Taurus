@@ -27,7 +27,7 @@ async function run(path) {
     token: token.address, currency: "0x0000000000000000000000000000000000000000", seller: deployer.address,
     verifier: verifier.address, proverKey: proverPublicKey(PROVER_SECRET), lot: LOT, tick: TICK, supplyLots: BigInt(supply),
     reservePrice: BigInt(reserve), minDepositTicks: 1n, forfeitBps: 1000n,
-    commitEnd: now + 1000n, proveEnd: now + 2000n, revealEnd: now + 88400n, voidAt: now + 174800n,
+    commitEnd: now + (path === "sealed" ? 45n : 1000n), proveEnd: now + 2000n, revealEnd: now + 88400n, voidAt: now + 174800n,
   };
   const auction = await deploy("OpeningAuction.sol", "OpeningAuction", [config], { PoseidonT5: poseidon.address });
   await send(deployer, token, "mint", [auction.address, BigInt(supply) * LOT]);
@@ -46,7 +46,12 @@ async function run(path) {
     bids.push({ ...bid, who, i });
   }
 
-  if (path === "sealed") await client.increaseTime({ seconds: 1000 });
+  if (path === "sealed") {
+    // the bids are locked to a drand round in real time, so the close has to be waited out
+    const wait = Number(config.commitEnd) + 8 - Math.floor(Date.now() / 1000);
+    console.log(`waiting ${wait} s for the drand round`);
+    await new Promise((r) => setTimeout(r, Math.max(0, wait) * 1000));
+  }
   else {
     await client.increaseTime({ seconds: 2000 });
     await client.mine({ blocks: 1 });

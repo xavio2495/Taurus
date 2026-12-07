@@ -181,7 +181,7 @@ async function run() {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   const pages = await bidOnSite(browser, auction, bidders);
   await pages[0].screenshot({ path: `${shots}testnet-commit.png`, fullPage: true });
-  await until((await readConfig(auction)).commitEnd);
+  await until((await readConfig(auction)).commitEnd + 8n); // the drand round follows the close
   settle(auction, key);
   await claimOnSite(pages[0]);
   await pages[0].screenshot({ path: `${shots}testnet-settled.png`, fullPage: true });
@@ -248,7 +248,7 @@ async function journey() {
   const launched = await launch("Taurus Sealed", "TSEAL", [3600n, 86400n, 86400n]);
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   await bidOnSite(browser, launched.auction, bidders);
-  await until(BigInt(launched.commitEnd));
+  await until(BigInt(launched.commitEnd) + 8n); // the drand round follows the close
   settle(launched.auction, key);
   await openPool(browser, launched);
 }

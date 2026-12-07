@@ -7,11 +7,10 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { createPublicClient, createWalletClient, http, parseAbi, parseEther, parseEventLogs, toFunctionSelector } from "viem";
-import { homedir } from "node:os";
 import { chromium } from "playwright-core";
 import { RPC, HUB, artifact, client, account, deployer, deploy, send, read } from "./chain.js";
-import { openOpening } from "../web/app/auction/seal.ts";
-import { commitBid, commitmentOf, newOpening, relayAbi, revealBid, routeFor } from "../web/app/auction/bidder.ts";
+import { StillLocked, lockedTo, roundFor, unlock } from "../web/app/auction/timelock.ts";
+import { commitBid, commitmentOf, newOpening, relayAbi, revealBid } from "../web/app/auction/bidder.ts";
 
 const { CHROMIUM, SHOTS = new URL("./out/shots", import.meta.url).pathname } = process.env;
 mkdirSync(SHOTS, { recursive: true });
@@ -25,7 +24,6 @@ const server = createServer((req, res) => {
   res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
 }).listen(0);
 
-const secretFile = `${homedir()}/.cache/taurus-keys/prover.secret`;
 const record = (name) => JSON.parse(readFileSync(new URL(`../contracts/deployments/${name}.json`, import.meta.url)));
 const { LaunchFactory } = record("1952-launch");
 // the testnet stablecoin (6 decimals, anyone can mint it): a price step of 0.0001
@@ -43,8 +41,8 @@ const factory = {
   ]),
 };
 const now = (await client.getBlock()).timestamp;
-const window = { commitEnd: now + 3600n, proveEnd: now + 7200n, revealEnd: now + 93600n, voidAt: now + 180000n };
-const terms = { lot: LOT, tick: TICK, supplyLots: supply, reservePrice: 10n, minDepositTicks: 100n, forfeitBps: 1000n, ...window };
+const window_ = { commitEnd: now + 3600n, proveEnd: now + 7200n, revealEnd: now + 93600n, voidAt: now + 180000n };
+const terms = { lot: LOT, tick: TICK, supplyLots: supply, reservePrice: 10n, minDepositTicks: 100n, forfeitBps: 1000n, ...window_ };
 const launched = await send(deployer, factory, "launchWithAuction",
   ["Sale", "SALE", 1000n * LOT, BigInt(record("1952").honestCircuitId), usd.address, terms]);
 const [{ args }] = parseEventLogs({ abi: factory.abi, eventName: "Launched", logs: launched.logs });
@@ -125,14 +123,12 @@ await page.getByText("Bid #3").waitFor();
 assert.equal(lag, 0, "the page retried past the lagging node");
 await page.screenshot({ path: `${SHOTS}/commit.png`, fullPage: true });
 assert.equal(await read(auction, "bidCount"), 4n);
-// what the browser sent opens with the prover's key, where this machine holds it
-if (existsSync(secretFile)) {
-  const [sent] = (await client.getContractEvents({ address: HUB, abi: relayAbi, eventName: "Sent", fromBlock }))
-    .filter((e) => e.args.from.toLowerCase() === me.toLowerCase());
-  const route = routeFor(client.chain.id, HUB, auction.address, sent.args.from, BigInt(sent.args.ref));
-  const opened = openOpening(readFileSync(secretFile, "utf8").trim(), route, sent.args.payload);
-  assert.deepEqual([opened.price, opened.qty], [70, 120]);
-}
+// what the browser sent is time-locked to this auction's close: nobody can open it yet
+const [sent] = (await client.getContractEvents({ address: HUB, abi: relayAbi, eventName: "Sent", fromBlock }))
+  .filter((e) => e.args.from.toLowerCase() === me.toLowerCase());
+assert.equal(lockedTo(sent.args.payload).round, roundFor(window_.commitEnd));
+await assert.rejects(unlock(sent.args.payload, window_.commitEnd), StillLocked);
+
 // the backup alone brings the bid back after the browser's storage is lost
 const href = await page.getByRole("link", { name: "Download backup" }).getAttribute("href");
 const backup = decodeURIComponent(href.slice(href.indexOf(",") + 1));

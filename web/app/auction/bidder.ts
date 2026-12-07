@@ -2,6 +2,7 @@
 import { parseAbi, type Account, type Address, type PublicClient, type WalletClient } from "viem";
 import { poseidon4 } from "poseidon-lite";
 import { endpointId, openReceipt, sealOpening, type Receipt, type Route } from "./seal.ts";
+import { roundFor, timelock } from "./timelock.ts";
 
 export const auctionAbi = parseAbi([
   "struct Config { address token; address currency; address seller; address verifier; bytes32 proverKey; uint256 lot; uint256 tick; uint256 supplyLots; uint256 reservePrice; uint256 minDepositTicks; uint256 forfeitBps; uint256 commitEnd; uint256 proveEnd; uint256 revealEnd; uint256 voidAt; }",
@@ -147,13 +148,14 @@ export const routeFor = (chainId: number, hub: Address, auction: Address, bidder
 });
 
 /**
- * Seals the opening to the prover key pinned in the auction and sends it through the hub, so the prover can
- * settle without any bid becoming public. The testnet relay takes any sender and ignores the circuit fields.
+ * Seals the opening to the prover key pinned in the auction, locks that until bidding closes, and sends it
+ * through the hub: the prover can settle without any bid becoming public, and cannot read one while bids are
+ * still being taken. The testnet relay takes any sender and ignores the circuit fields.
  */
 export async function deliverToProver(c: Clients, hub: Address, auction: Address, chainId: number, opening: Opening) {
-  const { proverKey } = await c.client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" });
+  const { proverKey, commitEnd } = await c.client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" });
   const route = routeFor(chainId, hub, auction, opening.bidder, commitmentOf(opening));
-  const payload = sealOpening(proverKey, route, opening);
+  const payload = await timelock(sealOpening(proverKey, route, opening), roundFor(commitEnd));
   return send(c, { address: hub, abi: relayAbi, functionName: "send", args: [NATIVE, BigInt(0), route.to, route.ref, payload] });
 }
 

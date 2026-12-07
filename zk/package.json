@@ -7,7 +7,7 @@
     "e2e": "node e2e.js",
     "prover": "node prover.js",
     "verify": "node --max-old-space-size=2048 verify-build.js",
-    "test": "node --test --max-old-space-size=2048 auction.test.js seal.test.js"
+    "test": "node --test --max-old-space-size=2048 auction.test.js seal.test.js timelock.test.js"
   },
   "dependencies": {
     "circomlib": "2.0.5",
