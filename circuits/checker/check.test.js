@@ -4,6 +4,7 @@ import { check } from "./check.js";
 import { card, render, bondLine } from "./card.js";
 import { counterexample } from "./refute.js";
 import { build } from "../rules/rules.js";
+import { PRESETS } from "../rules/presets.js";
 import { fields } from "../rules/schema.js";
 import { C } from "../lib/index.js";
 
@@ -58,4 +59,14 @@ test("a bond reads as the card sentence it backs, and who gets what", () => {
   const bond = { kind: "FeeNeverRises", param: 0, amount: 10n, currency: "0x" + "0".repeat(40), end: 100, closed: false };
   assert.equal(bondLine(bond, 50), "10 wei bonded on \"The rule's fee never rises after your swap.\", until 1970-01-01T00:01:40.000Z, a refuter receives half; half is burned.");
   assert.match(bondLine({ ...bond, closed: true }), /taken or returned/);
+});
+
+test("every preset: all lines proved, the schema's shape, and the fee it names", () => {
+  const expected = { honest: [300, 33, 3], flat1: [100, 63, 0], free: [0, 63, 0] };
+  for (const p of PRESETS) {
+    const art = p.build(), r = check(art.bytes);
+    assert.ok(card(r).every((l) => l.ok), `${p.key}\n${render(r)}`);
+    assert.deepEqual([art.nIn, art.nOut], [18, 4]);
+    assert.deepEqual([Math.max(r.maxBuy.bps, r.maxSell.bps), r.freeBuyBucket, art.latch], expected[p.key], p.key);
+  }
 });

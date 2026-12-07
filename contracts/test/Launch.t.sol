@@ -304,6 +304,25 @@ contract LaunchTest is LaunchSetup {
         lp.modifyLiquidity{value: 1 ether}(key, ModifyLiquidityParams(-600, 600, 1e18, 0), "");
     }
 
+    /// the presets without latches: the processor returns no state, and the hook has to cope
+    function test_flatPresetsLaunchAndTrade() public {
+        string[2] memory keys = [".flat1", ".free"];
+        uint256[2] memory bps = [uint256(100), 0];
+        for (uint256 i = 0; i < 2; i++) {
+            (LaunchToken token, PoolKey memory key) = _launch(processor.tapeout(vm.parseJsonBytes(json, keys[i]), 18, 4));
+            uint256 owedBefore = hook.owed(LAUNCHER, key.currency0);
+            uint256 coin = address(this).balance;
+            _swap(key, true, int256(SUPPLY / 25)); // far above the standard rule's launch cap
+            uint256 paid = coin - address(this).balance;
+            uint256 fee = (hook.owed(LAUNCHER, key.currency0) - owedBefore) * 10_000 / 8000;
+            assertApproxEqAbs(fee, paid * bps[i] / 10_000, 4);
+            _swap(key, false, -int256(token.balanceOf(address(this))));
+            assertEq(token.balanceOf(address(this)), 0);
+            (,,,,, uint8 state,) = hook.pools(key.toId());
+            assertEq(state, 0);
+        }
+    }
+
     function test_onlyFactoryOpensPoolsAndOnlyManagerCallsHook() public {
         LaunchToken other = new LaunchToken("x", "x", 1, address(this));
         vm.expectRevert();

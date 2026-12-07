@@ -1,6 +1,7 @@
 // writes the netlists and reference beats the Solidity tests use
 import { writeFileSync } from "node:fs";
 import { build, reference } from "./rules.js";
+import { PRESETS } from "./presets.js";
 import { decode } from "../lib/index.js";
 import { N_IN } from "./schema.js";
 
@@ -15,7 +16,8 @@ function padded(nand) {
 }
 
 export function fixtures() {
-  const out = { honest: "0x" + build().bytes.toString("hex"), trap: "0x" + build(true).bytes.toString("hex"), big: "0x" + padded(1500).toString("hex"), state: [], x: [], next: [], out: [] };
+  const out = { honest: "0x" + build().bytes.toString("hex"), trap: "0x" + build(true).bytes.toString("hex"), big: "0x" + padded(1500).toString("hex"),
+    flat1: "0x" + PRESETS[1].build().bytes.toString("hex"), free: "0x" + PRESETS[2].build().bytes.toString("hex"), state: [], x: [], next: [], out: [] };
   for (let i = 0; i < 64; i++) {
     const state = [0, 1, 3, 7][i % 4], x = (i * 40503 + 17 * i * i) % (1 << 18);
     const r = reference(state, x);

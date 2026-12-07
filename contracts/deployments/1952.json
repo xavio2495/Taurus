@@ -25,5 +25,25 @@
     "0x7e5f5ef8137e2c70881d5518bd674eb4e248b14b",
     "0x03eb841dcce1700a253847023426fe470a1969d8"
   ],
-  "ClearingVerifier": "0xfdcbce1f64ac32b009f059d83e8c60623a77d90f"
+  "ClearingVerifier": "0xfdcbce1f64ac32b009f059d83e8c60623a77d90f",
+  "rulePresets": [
+    {
+      "key": "honest",
+      "circuitId": 6,
+      "name": "Standard anti-snipe",
+      "description": "Fee falls from 3% to 0.25% as the launch ages and trades, buys are capped per swap at first, selling is always open."
+    },
+    {
+      "key": "flat1",
+      "circuitId": 7,
+      "name": "Flat 1% fee",
+      "description": "1% on every swap, no buy limit, selling is always open."
+    },
+    {
+      "key": "free",
+      "circuitId": 8,
+      "name": "No fee",
+      "description": "No rule fee, no buy limit, selling is always open."
+    }
+  ]
 }
