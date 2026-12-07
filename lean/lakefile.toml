@@ -1,6 +1,6 @@
 name = "taurus"
 moreLeanArgs = ["-M", "3072"]
-defaultTargets = ["Tap02", "Rules"]
+defaultTargets = ["Tap02", "Rules", "Clearing"]
 
 [[lean_lib]]
 name = "Tap02"
@@ -8,3 +8,7 @@ name = "Tap02"
 [[lean_lib]]
 name = "Rules"
 globs = ["Rules.+"]
+
+[[lean_lib]]
+name = "Clearing"
+globs = ["Clearing.+"]
