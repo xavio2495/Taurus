@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Journey on a local fork of X Layer mainnet: deploy, launch the honest and the trap rule, check both from
-# chain, buy and sell. Uses anvil's public development key and a stand-in processor.
+# chain, buy and sell. Uses anvil's public development key and the testnet processor contract.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export TMPDIR="${TMPDIR:-$HOME/.cache/taurus-tmp}"
@@ -19,11 +19,11 @@ until cast block-number --rpc-url "$RPC" >/dev/null 2>&1; do read -rt 1 <> <(:) 
 create() { local what=$1; shift; forge create "$what" --rpc-url "$RPC" --private-key "$KEY" --broadcast "$@" | awk '/Deployed to:/ {print $3}'; }
 send() { cast send --rpc-url "$RPC" --private-key "$KEY" "$@" >/dev/null; }
 
-PROCESSOR=$(create test/MockProcessor.sol:MockProcessor)
+PROCESSOR=$(create infra/Processor.sol:Processor)
 VERIFIER=$(create test/Launch.t.sol:YesVerifier)
 ROUTER=$(create lib/v4-core/src/test/PoolSwapTest.sol:PoolSwapTest --constructor-args "$MANAGER")
-send "$PROCESSOR" 'add(bytes)' "$(node -p 'require("./test/fixtures/rules.json").honest')"
-send "$PROCESSOR" 'add(bytes)' "$(node -p 'require("./test/fixtures/rules.json").trap')"
+send "$PROCESSOR" 'tapeout(bytes,uint32,uint32)' "$(node -p 'require("./test/fixtures/rules.json").honest')" 18 4
+send "$PROCESSOR" 'tapeout(bytes,uint32,uint32)' "$(node -p 'require("./test/fixtures/rules.json").trap')" 18 4
 
 FACTORY=$(POOL_MANAGER=$MANAGER PROCESSOR=$PROCESSOR VERIFIER=$VERIFIER PROTOCOL=$ME PROTOCOL_SHARE_BPS=2000 \
   forge script script/DeployLaunch.s.sol --rpc-url "$RPC" --private-key "$KEY" --broadcast | awk '$1 == "factory" {print $2}')

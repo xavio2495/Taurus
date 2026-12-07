@@ -22,7 +22,7 @@ import {AuctionDeployer} from "../src/AuctionDeployer.sol";
 import {OpeningAuction, IClearingVerifier} from "../src/OpeningAuction.sol";
 import {ILaunchFactory} from "../src/interfaces/ILaunchFactory.sol";
 import {ICircuits} from "../src/interfaces/ICircuits.sol";
-import {MockProcessor} from "./MockProcessor.sol";
+import {Processor} from "../infra/Processor.sol";
 
 contract YesVerifier {
     function verifyProof(uint256[2] calldata, uint256[2][2] calldata, uint256[2] calldata, uint256[36] calldata)
@@ -44,7 +44,7 @@ contract LaunchTest is Test {
 
     IPoolManager manager;
     PoolSwapTest router;
-    MockProcessor processor;
+    Processor processor;
     LaunchFactory factory;
     RuleHook hook;
     uint256 honest;
@@ -56,10 +56,10 @@ contract LaunchTest is Test {
     function setUp() public virtual {
         manager = _manager();
         router = new PoolSwapTest(manager);
-        processor = new MockProcessor();
+        processor = new Processor();
         json = vm.readFile("test/fixtures/rules.json");
-        honest = processor.add(vm.parseJsonBytes(json, ".honest"));
-        trap = processor.add(vm.parseJsonBytes(json, ".trap"));
+        honest = processor.tapeout(vm.parseJsonBytes(json, ".honest"), 18, 4);
+        trap = processor.tapeout(vm.parseJsonBytes(json, ".trap"), 18, 4);
         AuctionDeployer deployer = new AuctionDeployer();
         IClearingVerifier verifier = IClearingVerifier(address(new YesVerifier()));
         bytes32 salt = _mine();
@@ -121,7 +121,7 @@ contract LaunchTest is Test {
         }
     }
 
-    function test_mockProcessorMatchesReference() public view {
+    function test_processorStepMatchesReference() public view {
         uint256[] memory state = vm.parseJsonUintArray(json, ".state");
         uint256[] memory x = vm.parseJsonUintArray(json, ".x");
         for (uint256 i = 0; i < x.length; i++) {
