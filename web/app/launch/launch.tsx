@@ -27,6 +27,7 @@ import { routerAbi, ruleDenied } from "./swap";
 import { connect, margin, retry, within } from "./wallet";
 
 const NATIVE = "0x0000000000000000000000000000000000000000";
+const TRADE_NOTE = "You see the figure before anything is signed. Uses the Uniswap v4 test router and refuses if the price moves more than 5%.";
 /** the price moved past the tolerance between the quote and the signature */
 class Moved extends Error {}
 const factory = LAUNCH.LaunchFactory as Address;
@@ -85,7 +86,7 @@ export function Launch() {
           ? setError(`Refused: this rule's pin counts don't match the schema, so nothing about it is proved and trading is not offered here. (${e.message})`)
           : fail("The rule was not checked, so trading is not offered here")(e);
       // the creator's text arrives with the header, so nothing below it moves later
-      const late = new Promise<null>((done) => setTimeout(done, 1500, null));
+      const late = new Promise<null>((done) => setTimeout(done, 700, null));
       within(Promise.all([readInfo(n), Promise.race([readMetadata(n), late])])).then(([found, text]) => {
         setMetadata(text);
         setInfo(found);
@@ -110,7 +111,13 @@ export function Launch() {
           {(market) => (
             <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
               <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
-                {rule ? <Trade info={info} warned={warned} /> : !error && <Skeleton className="h-[17.5rem]" />}
+                {rule ? <Trade info={info} warned={warned} /> : !error && (
+                  // the same size as the form; its fine print is painted at once, as it never changes
+                  <div className="space-y-3 border p-4">
+                    <Skeleton className="h-44" />
+                    {BigInt(info.poolId) !== BigInt(0) && <p className="text-sm opacity-70">{TRADE_NOTE}</p>}
+                  </div>
+                )}
                 <section aria-live="polite" className="border p-4">
                   <h2 className="text-lg font-semibold">This token&apos;s trading rule</h2>
                   {rule ? (
@@ -313,7 +320,7 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
         {shown ? `Confirm ${buy ? "buy" : "sell"}` : buy ? "Buy" : "Sell"}
       </Button>
       <p className="text-sm opacity-70">
-        You see the figure before anything is signed. Uses the Uniswap v4 test router and refuses if the price moves more than 5%.
+        {TRADE_NOTE}
         {account && ` Wallet ${account.slice(0, 6)}…${account.slice(-4)}.`}
       </p>
       {error && <p role="alert" className={`break-words ${red}`}>{error}</p>}
