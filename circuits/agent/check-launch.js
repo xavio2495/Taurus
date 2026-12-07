@@ -2,14 +2,18 @@
 // "Should I buy from this launch?" for software that has nobody to ask. Anything short of every line proved,
 // on a factory this package knows, is a refusal; errors refuse too.
 // usage: taurus-check <launch id> [factory]       exit code 0 = ok, 1 = refused
+import { existsSync, readFileSync } from "node:fs";
 import { fetchRule, fetchBonds, fetchStatus } from "../checker/chain.js";
 import { check } from "../checker/check.js";
 import { card, bondLine } from "../checker/card.js";
 
 // the card only means something if the factory's hook really runs the netlist, so factories are pinned
+// the packed copy is made from the repository's deployment record, which is read directly in a checkout
+const packed = new URL("./deployment.json", import.meta.url);
+const deployed = JSON.parse(readFileSync(existsSync(packed) ? packed : new URL("../../contracts/deployments/1952-launch.json", import.meta.url)));
 export const TESTNET = {
-  factory: "0x93431fe27D40d829F959094e557f5f6522A6B149",
-  bond: "0xD4b39b612e541d219B1aFE90aBBC3Fcf5D602AEf",
+  factory: deployed.LaunchFactory,
+  bond: deployed.LaunchBond,
   rpc: "https://testrpc.xlayer.tech,https://xlayer-testnet.drpc.org",
 };
 

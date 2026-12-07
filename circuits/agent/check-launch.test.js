@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { checkLaunch, TESTNET } from "./check-launch.js";
 import { build } from "../rules/rules.js";
+import { check } from "../checker/check.js";
+import { card } from "../checker/card.js";
 
 const word = (v) => BigInt(v).toString(16).padStart(64, "0");
 // a chain with one launch of `bytes`, answering by function selector
-function chainWith(bytes, { hash, processorImpl = 0 } = {}) {
+function chainWith(bytes, { hash, processorImpl = 0, nIn = 18 } = {}) {
   const sha = hash ?? createHash("sha256").update(bytes).digest("hex");
   const hexed = Buffer.from(bytes).toString("hex");
   const answers = {
@@ -16,6 +17,7 @@ function chainWith(bytes, { hash, processorImpl = 0 } = {}) {
     "0xce1b1d43": word(0xaaaa), "0x7f5a7c7b": word(0xbbbb), "0xdc4c90d3": word(0xcccc), // processor, hook, poolManager
     "0x3fc4be56": word(32) + word(bytes.length) + hexed.padEnd(Math.ceil(hexed.length / 64) * 64, "0"), // netlist
     "0x166823eb": word(32) + word(0), // claimsOf: none
+    "0x084d60f1": word(nIn) + word(4) + word(3) + word(102), // circuitInfo
   };
   globalThis.fetch = async (url, { body }) => {
     const { method, params } = JSON.parse(body);
@@ -48,6 +50,8 @@ test("the trap is refused with its input", async () => {
 test("refused: wrong bytes, replaceable processor, unknown factory, bad id, dead node", async () => {
   chainWith(build().bytes, { hash: word(5) });
   assert.match((await run()).reasons[0], /does not match/);
+  chainWith(build().bytes, { nIn: 19 });
+  assert.match((await run()).reasons[0], /not the rule schema's shape/);
   chainWith(build().bytes, { processorImpl: 0xdead });
   assert.match((await run()).reasons[0], /processor can still be changed/);
   assert.match((await checkLaunch({ launchId: "0", factory: "0x" + "1".repeat(40) })).reasons[0], /not a Taurus launch factory/);
@@ -56,9 +60,14 @@ test("refused: wrong bytes, replaceable processor, unknown factory, bad id, dead
   assert.match((await run()).reasons[0], /offline/);
 });
 
-test("the pinned addresses are the deployed ones", () => {
-  const d = JSON.parse(readFileSync(new URL("../../contracts/deployments/1952-launch.json", import.meta.url)));
-  assert.deepEqual([TESTNET.factory, TESTNET.bond], [d.LaunchFactory, d.LaunchBond]);
+test("pin count honeypot: the bytes alone look perfect, the declared shape gives it away", async () => {
+  const g = (a, b) => [0, 0, 0, a, 0, 0, b];
+  const net = Uint8Array.from([g(0, 0), g(20, 20), g(2, 21), g(1, 1), g(1, 1), g(1, 1)].flat());
+  assert.ok(card(check(net)).every((l) => l.ok)); // why the shape has to be read from chain
+  chainWith(net, { nIn: 19 });
+  const r = await run();
+  assert.equal(r.verdict, "refuse");
+  assert.match(r.reasons[0], /not the rule schema's shape/);
 });
 
 test("MCP: lists the tool and refuses through it", () => {

@@ -5,6 +5,7 @@
 import { check } from "./check.js";
 import { render, bondLine } from "./card.js";
 import { KINDS } from "./refute.js";
+import { N_IN, N_OUT } from "../rules/schema.js";
 
 const word = (n) => BigInt(n).toString(16).padStart(64, "0");
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -70,6 +71,11 @@ export async function fetchRule(rpc, factory, id) {
   const launch = (await call(factory, "0x5930d3ce" + word(id))).match(/.{64}/g);
   const circuitId = BigInt("0x" + launch[4]);
   const processor = address(await call(factory, "0xce1b1d43")); // processor()
+  // the same bytes wire up differently under another input count, so the declared shape has to be the schema's
+  const [nIn, nOut, nState, gates] = (await call(processor, "0x084d60f1" + word(circuitId))).match(/.{64}/g).map((w) => Number(BigInt("0x" + w)));
+  if (nIn !== N_IN || nOut !== N_OUT || nState > 8 || gates > 4096) {
+    throw new Error(`circuit ${circuitId} is declared with ${nIn} inputs, ${nOut} outputs and ${nState} state bits and ${gates} records, not the rule schema's shape`);
+  }
   const raw = await call(processor, "0x3fc4be56" + word(circuitId)); // netlist(uint256)
   const length = Number(BigInt("0x" + raw.slice(64, 128)));
   const bytes = Uint8Array.from(raw.slice(128, 128 + length * 2).match(/../g) ?? [], (h) => parseInt(h, 16));
