@@ -2,7 +2,6 @@
 //   node testnet.js deploy             verifier and hash library (once) and the standalone demo auction
 //   node testnet.js run                bid on the demo auction, the prover settles, claim, withdraw
 //   node testnet.js journey            launch through the factory, sealed bids, settle, seed the pool, claim, sell
-//   node testnet.js journey fallback   the same with no prover: bidders reveal and a stranger settles
 //   node testnet.js sell <token>       only the sale, for a journey that stopped there
 //   node testnet.js sweep              return the bidder keys' leftover funds (done at the end of a run)
 // Keys are read from files and never printed: KEY_FILE (PRIVATE_KEY=…) pays; ~/.cache/taurus-keys/ holds the
@@ -73,7 +72,7 @@ async function deployAll() {
     token: d.TestUSDT0, currency: "0x0000000000000000000000000000000000000000", seller: deployer.address,
     verifier: d.ClearingVerifier, proverKey: proverPublicKey(kept("prover.secret")), lot: LOT, tick: TICK,
     supplyLots: SUPPLY, reservePrice: 100n, minDepositTicks: 1000n, forfeitBps: 1000n,
-    commitEnd, proveEnd: commitEnd + 7200n, revealEnd: commitEnd + 10800n, voidAt: commitEnd + 14400n,
+    commitEnd, proveEnd: commitEnd + 7200n, revealEnd: commitEnd + 93600n, voidAt: commitEnd + 180000n,
   }], { PoseidonT5: d.PoseidonT5 });
   await wait(await walletFor(deployer).writeContract({ address: d.TestUSDT0, abi: erc20, functionName: "mint", args: [auction, SUPPLY * LOT] }));
   save({ OpeningAuction: auction, openingAuctionBlock: Number(await client.getBlockNumber()) - 5 });
@@ -136,7 +135,7 @@ async function sitePage(browser, auction, account) {
   await page.goto(`${SITE}/auction?a=${auction}`);
   return page;
 }
-const names = Object.fromEntries(["commit", "reveal", "claim"].map((name) => [toFunctionSelector(getAbiItem({ abi: auctionAbi, name })), name]));
+const names = Object.fromEntries(["commit", "claim"].map((name) => [toFunctionSelector(getAbiItem({ abi: auctionAbi, name })), name]));
 
 async function bidOnSite(browser, auction, bidders) {
   const pages = [];
@@ -188,7 +187,7 @@ async function run() {
 }
 
 const factoryAbi = parseAbi([
-  "struct AuctionParams { bytes32 proverKey; uint256 lot; uint256 tick; uint256 supplyLots; uint256 reservePrice; uint256 minDepositTicks; uint256 forfeitBps; uint256 commitEnd; uint256 proveEnd; uint256 revealEnd; uint256 voidAt; }",
+  "struct AuctionParams { uint256 lot; uint256 tick; uint256 supplyLots; uint256 reservePrice; uint256 minDepositTicks; uint256 forfeitBps; uint256 commitEnd; uint256 proveEnd; uint256 revealEnd; uint256 voidAt; }",
   "function launchWithAuction(string name, string symbol, uint256 supply, uint256 circuitId, address quote, AuctionParams params) returns (uint256 id, address token, address auction)",
   "function seed(uint256 id)",
   "function hook() view returns (address)",
@@ -205,26 +204,23 @@ const routerAbi = parseAbi([
 const MAX_SQRT_PRICE = 1461446703485210103287273052203988822378723970342n;
 const LAUNCH_LOT = 1000n * 10n ** 18n;
 
-async function journey(mode) {
-  const fallback = mode === "fallback";
+async function journey() {
   const d = deployments();
   const { LaunchFactory: factory } = JSON.parse(readFileSync(new URL("../contracts/deployments/1952-launch.json", import.meta.url)));
   const bidders = bidderKeys();
-  const stranger = privateKeyToAccount(kept("stranger.key"));
   await fund(bidders, "0.0018");
-  if (fallback) await fund([stranger], "0.0001");
 
   const now = (await client.getBlock()).timestamp;
   const commitEnd = now + BigInt(process.env.COMMIT_SECONDS ?? 420);
-  // the fallback run lets the proof deadline pass quickly; the normal run leaves room to retry the prover
-  const proveEnd = commitEnd + (fallback ? 120n : 3600n);
-  const revealEnd = proveEnd + (fallback ? 300n : 3600n);
+  // the proof deadline leaves room to retry the prover; the reveal and settle windows are the auction's minimum
+  const proveEnd = commitEnd + 3600n;
+  const revealEnd = proveEnd + 86400n;
   const launched = await send("launch", deployer, {
     address: factory, abi: factoryAbi, functionName: "launchWithAuction",
-    args: [fallback ? "Taurus Fallback" : "Taurus Sealed", fallback ? "TFALL" : "TSEAL", 10n ** 24n, BigInt(d.honestCircuitId),
+    args: ["Taurus Sealed", "TSEAL", 10n ** 24n, BigInt(d.honestCircuitId),
       "0x0000000000000000000000000000000000000000",
-      { proverKey: proverPublicKey(kept("prover.secret")), lot: LAUNCH_LOT, tick: TICK, supplyLots: SUPPLY, reservePrice: 100n,
-        minDepositTicks: 1000n, forfeitBps: 1000n, commitEnd, proveEnd, revealEnd, voidAt: revealEnd + 3600n }],
+      { lot: LAUNCH_LOT, tick: TICK, supplyLots: SUPPLY, reservePrice: 100n,
+        minDepositTicks: 1000n, forfeitBps: 1000n, commitEnd, proveEnd, revealEnd, voidAt: revealEnd + 86400n }],
   });
   const [{ args: { id, token, auction } }] = parseEventLogs({ abi: factoryAbi, eventName: "Launched", logs: launched.logs });
   console.log("launch id", id, "token", token, "auction", auction);
@@ -233,18 +229,8 @@ async function journey(mode) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   const pages = await bidOnSite(browser, auction, bidders);
 
-  if (fallback) {
-    await until(proveEnd);
-    for (const [i, page] of pages.entries()) {
-      await page.getByRole("button", { name: `Reveal bid #${i}` }).click({ timeout: 60000 });
-      await page.getByText("Revealed.", { exact: true }).waitFor({ timeout: 120000 });
-    }
-    await until(revealEnd);
-    settle(auction, kept("stranger.key"), fromBlock, false);
-  } else {
-    await until(commitEnd);
-    settle(auction, key, fromBlock, true);
-  }
+  await until(commitEnd);
+  settle(auction, key, fromBlock, true);
 
   const seeded = await send("seed", deployer, { address: factory, abi: factoryAbi, functionName: "seed", args: [id] });
   const [{ args: opened }] = parseEventLogs({ abi: factoryAbi, eventName: "PoolOpened", logs: seeded.logs });
@@ -254,7 +240,7 @@ async function journey(mode) {
   console.log("clearing price", Number(price * TICK) / Number(LAUNCH_LOT), "OKB per token; pool opened at", poolPrice);
 
   await claimOnSite(pages[0]);
-  await pages[0].screenshot({ path: `${shots}journey-${fallback ? "fallback" : "sealed"}.png`, fullPage: true });
+  await pages[0].screenshot({ path: `${shots}journey.png`, fullPage: true });
   await browser.close();
 
   await sell(token);
@@ -283,7 +269,7 @@ async function sell(token) {
 
 // return what the throwaway keys still hold, leaving a little for fees the node adds or a stale balance read
 async function sweep() {
-  for (const name of ["bidder0.key", "bidder1.key", "bidder2.key", "stranger.key"]) {
+  for (const name of ["bidder0.key", "bidder1.key", "bidder2.key"]) {
     const b = privateKeyToAccount(kept(name));
     const value = (await client.getBalance({ address: b.address })) - parseEther("0.000002");
     if (value > 0n) await wait(await walletFor(b).sendTransaction({ to: deployer.address, value }));

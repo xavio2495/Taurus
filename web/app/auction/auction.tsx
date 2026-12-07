@@ -7,7 +7,7 @@ import {
 } from "viem";
 import { ADDRESSES, CHAIN_ID } from "../deployments";
 import {
-  MAX_DEPOSIT_TICKS, MAX_PRICE_TICKS, MAX_QTY_LOTS, NATIVE, claimBid, commitBid, commitmentOf, deliverToProver, erc20Abi,
+  MAX_DEPOSIT_TICKS, MAX_PRICE_TICKS, MAX_QTY_LOTS, NATIVE, auctionAbi, claimBid, claimRefund, commitBid, commitmentOf, deliverToProver, erc20Abi,
   loadOpenings, newOpening, phaseOf, readAuction, revealBid, saveOpening, storageKey, type AuctionState, type Opening,
 } from "./bidder";
 
@@ -46,16 +46,18 @@ export function Auction() {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [owed, setOwed] = useState(BigInt(0));
 
   const refresh = useCallback(async () => {
     if (!address) return;
     try {
       setState(await readAuction(client, address));
+      if (account) setOwed(await client.readContract({ address, abi: auctionAbi, functionName: "refunds", args: [account] }));
       setOpenings(loadOpenings(localStorage, storageKey(CHAIN_ID, address)));
     } catch (e) {
       setError(`Could not read the auction: ${(e as Error).message.split("\n")[0]}`);
     }
-  }, [address]);
+  }, [address, account]);
 
   // the deployed demo auction, or ?a=0x… for another one; read in the browser so the page stays a static file
   useEffect(() => {
@@ -161,10 +163,23 @@ export function Auction() {
           <dt>Supply</dt><dd>{String(config.supplyLots)} lots{sale && ` of ${formatUnits(config.lot, sale.decimals)} ${sale.symbol}`}</dd>
           <dt>Price step</dt><dd>{money(BigInt(1))} per lot</dd>
           <dt>Reserve price</dt><dd>{money(config.reservePrice)} per lot</dd>
-          <dt>Not revealing costs</dt><dd>{Number(config.forfeitBps) / 100}% of the deposit</dd>
+          <dt>An invalid or unopened bid costs</dt><dd>{Number(config.forfeitBps) / 100}% of its deposit</dd>
           <dt>Bids</dt><dd>{bids.length} of 16</dd>
         </dl>
       </section>
+
+      <ul className="mt-4 list-disc space-y-1 pl-5 text-sm">
+        <li>The Taurus prover can read your bid once sent; the launcher and the public cannot.</li>
+        <li>If no proof arrives, someone with several bids can choose which to reveal, at that cost for each one withheld.</li>
+        <li>Bids at the same price are filled in slot order, which is the order they were committed until a slot changes hands.</li>
+        <li>With all 16 slots taken, a larger deposit evicts the smallest one, which is refunded. This can happen up to the last block.</li>
+      </ul>
+
+      {owed !== BigInt(0) && (
+        <button className={`${button} mt-4`} disabled={busy} onClick={() => act(async () => { await claimRefund(await clients(), address); return "Refund collected."; })}>
+          Collect your evicted deposit: {formatUnits(owed, unit.decimals)} {unit.symbol}
+        </button>
+      )}
 
       <button className={`${button} mt-4`} disabled={busy} onClick={() => act(async () => { await clients(); })}>
         {account ? `Wallet ${account.slice(0, 6)}…${account.slice(-4)}` : "Connect wallet"}
@@ -202,6 +217,9 @@ export function Auction() {
           <label className="block">Deposit ({unit.symbol}), at least price × quantity
             <input name="deposit" className={input} inputMode="decimal" required />
           </label>
+          {bids.length === 16 && (
+            <p>All 16 slots are taken. Your deposit must be above {money(BigInt(Math.min(...bids.map((b) => b.depositTicks))))} to take one.</p>
+          )}
           <p className="text-sm">Your deposit is public. If it equals price × quantity, it shows the most you would spend, so add a margin. The unspent part is refunded.</p>
           <button className={button} disabled={busy}>{busy ? "Working…" : "Commit bid"}</button>
         </form>
@@ -213,7 +231,7 @@ export function Auction() {
         <ul className="mt-2 space-y-3">
           {mine.map(({ o, bid }) => (
             <li key={o.salt} className="rounded border border-foreground/20 p-3">
-              <p>{o.qty} lots at up to {money(BigInt(o.price))} each{!bid && " (not on chain)"}</p>
+              <p>{o.qty} lots at up to {money(BigInt(o.price))} each{!bid && " (not on chain: evicted, or the commit never landed)"}</p>
               {bid && <p className="text-sm">Bid #{bid.index}, deposit {money(BigInt(bid.depositTicks))}{bid.revealed && ", revealed"}</p>}
               {bid && phase === "reveal" && !bid.revealed && (
                 <button className={`${button} mt-2`} disabled={busy} onClick={() => act(async () => { await revealBid(await clients(), address, bid.index, o); return "Revealed."; })}>

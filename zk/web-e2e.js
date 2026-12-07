@@ -40,7 +40,7 @@ const auction = await deploy("OpeningAuction.sol", "OpeningAuction", [{
   token: token.address, currency: usd.address, seller: deployer.address,
   verifier: verifier.address, proverKey: proverPublicKey(PROVER_SECRET), lot: LOT, tick: TICK, supplyLots: supply,
   reservePrice: 10n, minDepositTicks: 100n, forfeitBps: 1000n,
-  commitEnd: now + 3600n, proveEnd: now + 7200n, revealEnd: now + 10800n, voidAt: now + 14400n,
+  commitEnd: now + 3600n, proveEnd: now + 7200n, revealEnd: now + 93600n, voidAt: now + 180000n,
 }], { PoseidonT5: poseidon.address });
 await send(deployer, token, "transfer", [auction.address, supply * LOT]);
 const fromBlock = await client.getBlockNumber();
@@ -116,7 +116,7 @@ await page.getByText("Revealed.", { exact: true }).waitFor();
 await page.screenshot({ path: `${SHOTS}/reveal.png`, fullPage: true });
 for (const b of others) await revealBid(b.clients, auction.address, b.index, b.opening);
 
-await warp(3600);
+await warp(86400);
 const outsider = await account();
 console.log(execFileSync("node", [new URL("./settle.js", import.meta.url).pathname, auction.address],
   { env: { ...process.env, RPC, KEY: outsider.key, FROM_BLOCK: String(fromBlock) } }).toString().trim());

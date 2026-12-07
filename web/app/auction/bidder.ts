@@ -14,6 +14,8 @@ export const auctionAbi = parseAbi([
   "function commit(uint256 commitment, uint256 amount) payable",
   "function reveal(uint256 i, uint256 price, uint256 qty, uint256 salt)",
   "function claim(uint256 i)",
+  "function refunds(address) view returns (uint256)",
+  "function claimRefund()",
   "error WrongPhase()",
   "error Full()",
   "error BadDeposit()",
@@ -22,6 +24,7 @@ export const auctionAbi = parseAbi([
   "error NotFunded()",
   "error Done()",
   "error TransferFailed()",
+  "error Reentered()",
 ]);
 
 export const erc20Abi = parseAbi([
@@ -96,8 +99,10 @@ export async function commitBid(
 ) {
   const config = await c.client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" });
   if (amount % config.tick !== BigInt(0)) throw new Error("deposit must be a whole number of ticks");
+  if (BigInt(opening.price) < config.reservePrice)
+    throw new Error("price is below the reserve: the bid would win nothing and lose part of its deposit");
   if (amount / config.tick < BigInt(opening.price * opening.qty))
-    throw new Error("deposit is below price × quantity: the bid would count as unfunded and win nothing");
+    throw new Error("deposit is below price × quantity: the bid would count as unfunded and lose part of its deposit");
   saveOpening(store, key, opening);
   let approved = false;
   if (config.currency !== NATIVE) {
@@ -148,6 +153,8 @@ export async function deliverToProver(c: Clients, hub: Address, auction: Address
   const payload = sealOpening(proverKey, route, opening);
   return send(c, { address: hub, abi: relayAbi, functionName: "send", args: [NATIVE, BigInt(0), route.to, route.ref, payload] });
 }
+
+export const claimRefund = (c: Clients, auction: Address) => send(c, { address: auction, abi: auctionAbi, functionName: "claimRefund" });
 
 export async function readAuction(client: PublicClient, auction: Address) {
   const read = <T>(functionName: string, args: unknown[] = []) =>
