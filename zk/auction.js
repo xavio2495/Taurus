@@ -16,7 +16,7 @@ export const netlists = () => ({
 });
 
 // Public signals, in order: result, commit[N], bidder[N], deposits[DEP_FIELDS], params
-//   result = price | alloc_i << (W + i*Q)      params = reserve | supply << W
+//   result = price | alloc_i << (W + i*Q) | valid_i << (W + N*Q + i)      params = reserve | supply << W
 //   deposits = D bits per bid, PER_FIELD bids per field element
 // commit = 0 marks an empty or excluded slot: no opening is checked and the bid is invalid.
 export function circomSource({ funding, clearing }) {
@@ -69,8 +69,8 @@ template Auction() {
   paramBits.in <== params;
   for (var t = 0; t < ${W + S}; t++) clear.in[${N * (W + Q + 1)} + t] <== paramBits.out[t];
 
-  component packed = Bits2Num(${W + N * Q});
-  for (var t = 0; t < ${W + N * Q}; t++) packed.in[t] <== clear.out[t];
+  component packed = Bits2Num(${W + N * Q + N});
+  for (var t = 0; t < ${W + N * Q + N}; t++) packed.in[t] <== clear.out[t];
   result <== packed.out;
 }
 component main {public [commit, bidder, deposits, params]} = Auction();
@@ -98,5 +98,6 @@ export function witnessInput({ bids, reserve, supply }) {
   };
 }
 
-export const packResult = ({ price, alloc }) =>
-  alloc.reduce((acc, a, i) => acc | (BigInt(a) << BigInt(W + i * Q)), BigInt(price));
+export const packResult = ({ price, alloc, valid }) =>
+  valid.reduce((acc, v, i) => acc | (BigInt(v) << BigInt(W + N * Q + i)),
+    alloc.reduce((acc, a, i) => acc | (BigInt(a) << BigInt(W + i * Q)), BigInt(price)));

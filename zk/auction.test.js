@@ -24,7 +24,8 @@ test("prove, verify, and reject any flipped bit", async () => {
   const t = Date.now();
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, wasm, zkey);
   console.log(`prove ${(Date.now() - t) / 1000}s, ${publicSignals.length} public signals`);
-  assert.equal(BigInt(publicSignals[0]), packResult({ price: expected.price, alloc: [...expected.alloc, ...Array(N - bids.length).fill(0)] }));
+  assert.equal(BigInt(publicSignals[0]), packResult({ price: expected.price, alloc: expected.alloc, valid: expected.valid }));
+  assert.deepEqual(expected.valid, [0, ...Array(12).fill(1), 0], "underfunded and below-reserve bids are marked");
   assert.equal(expected.alloc[0], 0, "the underfunded bid must get nothing");
   assert.ok(await snarkjs.groth16.verify(vk, publicSignals, proof));
 
@@ -76,7 +77,7 @@ test("a slot without a commitment is never allocated, even with a hostile witnes
   const w = { type: "mem" };
   await snarkjs.wtns.calculate(input, wasm, w);
   const [, result] = await snarkjs.wtns.exportJson(w);
-  assert.equal(result, packResult({ price: 200, alloc: [10, ...Array(N - 1).fill(0)] }));
+  assert.equal(result, packResult({ price: 200, alloc: [10], valid: [1] }));
 });
 
 test.after(async () => (await globalThis.curve_bn128?.terminate()));

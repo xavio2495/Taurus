@@ -20,7 +20,7 @@ writeFileSync(new URL("../../lean/Clearing/Small.lean", import.meta.url), `/-
   (netlist sha256 ${createHash("sha256").update(art.bytes).digest("hex")}).
   For every one of the 2^${nIn} inputs, the TAP-02 evaluation of these bytes publishes a price that is the
   lowest accepted bid, allocates only to eligible bids, never exceeds the supply, and fills every eligible
-  bid above the price completely.
+  bid above the price completely; the valid bits mark exactly the eligible bids with a non-zero quantity.
 -/
 import Tap02
 
@@ -48,7 +48,7 @@ def reserve (x : Nat) := field x (nBids * bidWidth) priceBits
 def supply (x : Nat) := field x (nBids * bidWidth + priceBits) supplyBits
 def eligible (x i : Nat) : Bool := valid x i && decide (reserve x ≤ price x i)
 
-/-- the property of one input x and the output number y = price | alloc_i << (priceBits + i * qtyBits) -/
+/-- the property of one input x and y = price | alloc_i << (priceBits + i * qtyBits) | valid_i after those -/
 def good (x y : Nat) : Bool :=
   let clearingPrice := field y 0 priceBits
   let alloc := fun i => field y (priceBits + i * qtyBits) qtyBits
@@ -57,7 +57,8 @@ def good (x y : Nat) : Bool :=
   (accepted.all fun i => eligible x i && decide (alloc i ≤ qty x i) && decide (clearingPrice ≤ price x i)) &&
   (if accepted.isEmpty then clearingPrice == 0 else accepted.any fun i => price x i == clearingPrice) &&
   decide ((bids.map alloc).sum ≤ supply x) &&
-  (bids.all fun i => !(eligible x i && decide (clearingPrice < price x i) && !accepted.isEmpty) || alloc i == qty x i)
+  (bids.all fun i => !(eligible x i && decide (clearingPrice < price x i) && !accepted.isEmpty) || alloc i == qty x i) &&
+  (bids.all fun i => y.testBit (priceBits + nBids * qtyBits + i) == (eligible x i && decide (0 < qty x i)))
 
 def columns : List Nat := [${hex.join(",\n  ")}]
 

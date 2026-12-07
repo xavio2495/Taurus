@@ -22,7 +22,8 @@ function check(p, art, count, vector) {
       const want = referenceClearing({ ...v, bids: v.bids.map((b) => ({ ...b, funded: funding ? b.price * b.qty <= b.deposit : !!b.valid })) });
       const price = fromBits(o.slice(0, w));
       const alloc = v.bids.map((_, i) => fromBits(o.slice(w + i * q, w + (i + 1) * q)));
-      assert.deepEqual({ price, alloc }, want, JSON.stringify(v));
+      const valid = o.slice(w + v.bids.length * q);
+      assert.deepEqual({ price, alloc, valid }, want, JSON.stringify(v));
       if (price) accepted++;
     });
   }

@@ -1,7 +1,8 @@
 // Uniform-price clearing netlist.
 // Inputs, LSB first: per bid i (commit order) price[w], qty[q], then deposit[w+q] (funding: true)
 // or one valid bit (funding: false); then reserve[w], supply[q+ceil(log2 n)].
-// Outputs: clearing price[w], then alloc[q] for each bid in commit order.
+// Outputs: clearing price[w], then alloc[q] for each bid in commit order, then one valid bit per bid
+// (funded, at or above the reserve, quantity not zero).
 import { C } from "../lib/index.js";
 import { ge, casSlice, sub, mul, constW } from "../lib/words.js";
 import { BEST16, BEST32 } from "./networks.js";
@@ -19,7 +20,7 @@ export const network = (n) => (n === 16 ? BEST16 : n === 32 ? BEST32 : batcher(n
 
 export function widths({ n, w, q, funding }) {
   const k = Math.max(1, Math.ceil(Math.log2(n)));
-  return { k, s: q + k, d: funding ? w + q : 1, nIn: n * (w + q + (funding ? w + q : 1)) + w + q + k, nOut: w + n * q };
+  return { k, s: q + k, d: funding ? w + q : 1, nIn: n * (w + q + (funding ? w + q : 1)) + w + q + k, nOut: w + n * q + n };
 }
 
 // 1 iff price * qty <= deposit. Inputs price[w], qty[q], deposit[w+q].
@@ -37,10 +38,11 @@ export function clearing({ n, w, q, funding }) {
   let rem = c.word(s);
 
   // sort key = (price, ~index): all keys differ, so a descending sort breaks price ties by commit index
-  const key = [], qty = [];
+  const key = [], qty = [], isValid = [];
   bids.forEach((b, i) => {
     const funded = funding ? ge(c, b.extra, mul(c, b.price, b.qty)) : b.extra[0];
-    const valid = c.and(funded, ge(c, b.price, reserve));
+    const valid = c.and(c.and(funded, ge(c, b.price, reserve)), c.orTree(b.qty.slice()));
+    isValid[i] = valid;
     key[i] = [...constW(n - 1 - i, k), ...b.price.map((x) => c.and(x, valid))];
     qty[i] = b.qty.map((x) => c.and(x, valid));
   });
@@ -75,5 +77,5 @@ export function clearing({ n, w, q, funding }) {
     alloc[x] = out.map((o) => o[0]);
     alloc[y] = out.map((o) => o[1]);
   }
-  return c.finalize([...price, ...alloc.flat()]);
+  return c.finalize([...price, ...alloc.flat(), ...isValid]);
 }
