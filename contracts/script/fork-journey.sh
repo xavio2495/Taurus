@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Journey on a local fork of X Layer mainnet: deploy, launch the honest and the trap rule, check both from
-# chain, buy and sell. Uses anvil's public development key and the testnet processor contract.
+# chain, buy and sell. Uses anvil's unlocked development account and the testnet processor contract.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export TMPDIR="${TMPDIR:-$HOME/.cache/taurus-tmp}"
@@ -16,8 +16,8 @@ trap 'kill $ANVIL' EXIT
 until cast block-number --rpc-url "$RPC" >/dev/null 2>&1; do read -rt 1 <> <(:) || true; done
 
 # --constructor-args swallows what follows it, so it must come last
-create() { local what=$1; shift; forge create "$what" --rpc-url "$RPC" --private-key "$KEY" --broadcast "$@" | awk '/Deployed to:/ {print $3}'; }
-send() { cast send --rpc-url "$RPC" --private-key "$KEY" "$@" >/dev/null; }
+create() { local what=$1; shift; forge create "$what" --rpc-url "$RPC" --unlocked --from "$ME" --broadcast "$@" | awk '/Deployed to:/ {print $3}'; }
+send() { cast send --rpc-url "$RPC" --unlocked --from "$ME" "$@" >/dev/null; }
 
 PROCESSOR=$(create infra/Processor.sol:Processor)
 VERIFIER=$(create test/Launch.t.sol:YesVerifier)

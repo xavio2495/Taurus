@@ -7,11 +7,10 @@ import { fetchMarket, fetchHolders } from "./market.js";
 
 const record = (f) => JSON.parse(readFileSync(new URL(`../../contracts/deployments/${f}.json`, import.meta.url)));
 const RPC = "http://127.0.0.1:8549";
-// anvil's public development account
-const KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+// anvil's unlocked development account, so no key is handled
 const ME = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
 const cast = (...args) => String(execFileSync("cast", [...args, "--rpc-url", RPC])).trim();
-const send = (...args) => cast("send", "--private-key", KEY, ...args);
+const send = (...args) => cast("send", "--unlocked", "--from", ME, ...args);
 
 test("price, change, volume and holders follow real trades on a fork", { skip: !process.env.MARKET_FORK, timeout: 600_000 }, async () => {
   const infra = record("1952"), launch = record("1952-launch");
