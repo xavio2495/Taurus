@@ -12,7 +12,10 @@ import {
 } from "viem";
 import { check } from "../../../circuits/checker/check.js";
 import { N_IN, N_OUT } from "../../../circuits/rules/schema.js";
-import { client, processorAbi } from "../chain";
+import { fetchBonds } from "../../../circuits/checker/chain.js";
+import { KINDS } from "../../../circuits/checker/refute.js";
+import { RPC, client, processorAbi } from "../chain";
+import { amount } from "../format";
 import { ADDRESSES, LAUNCH } from "../deployments";
 import { contractsCanChange } from "../badge";
 import { Stamp } from "../stamp";
@@ -205,10 +208,14 @@ export function NewLaunch() {
       for (const b of bonds) {
         after.push({
           label: `Bond ${formatUnits(b.amount, 18)} OKB on “${b.text}”`, done: false,
-          run: async () =>
-            send(await connect(), {
+          run: async () => {
+            // a retry after a lost receipt must not post the same claim a second time
+            const posted = await fetchBonds(RPC, bondContract, Number(id));
+            if (posted.some((p) => p.kind === KINDS[b.kind] && p.param === b.param)) return;
+            await send(await connect(), {
               address: bondContract, abi: postAbi, functionName: "post", args: [id, b.kind, b.param, NATIVE, b.amount], value: b.amount,
-            }),
+            });
+          },
         });
       }
       setSteps(after);
@@ -258,8 +265,9 @@ export function NewLaunch() {
         { percentForSale: text("percentForSale"), lowestPrice: text("lowestPrice"), biddingMinutes: text("biddingMinutes") },
         parseUnits(text("supply"), 18), quote === NATIVE ? 18 : 6,
       );
+      const perToken = (perLot: string) => `${amount(Number(perLot) / Number(a.lotSize))} ${symbol} per token`;
       setTerms(
-        `${a.lots} lots of ${a.lotSize} tokens. Reserve ${a.reserve} ${symbol} per lot, price step ${a.priceStep}, minimum deposit ${a.minDeposit}. ` +
+        `${a.lots} lots of ${a.lotSize} tokens. Reserve ${perToken(a.reserve)}, price step ${perToken(a.priceStep)}, minimum deposit ${a.minDeposit} ${symbol}. ` +
           `An unrevealed bid loses ${a.forfeitPercent}%. Bidding ${a.biddingMinutes} minutes, proof within ${a.proofMinutes} minutes, ` +
           `then ${a.revealHours} hours to reveal and ${a.settleHours} hours to settle.`,
       );

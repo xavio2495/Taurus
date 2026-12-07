@@ -105,6 +105,8 @@ try {
   await appears(page.getByText("The share for sale must be from 1% to 90%"));
   assert.equal(await read(Processor, "nextId"), circuits, "nothing was sent for bad auction settings");
   await page.getByLabel(/Share of supply/).fill("30");
+  // the terms to be signed give the reserve the way it was typed: per token
+  await appears(page.getByText(/You will sign: .*Reserve 0\.0₅1 OKB per token/));
   await page.screenshot({ path: `${SHOTS}/new-auction.png`, fullPage: true });
   const auction = await launched(count + 1n);
   assert.equal(auction.circuitId, circuits + 1n, "the upload was taped out");
