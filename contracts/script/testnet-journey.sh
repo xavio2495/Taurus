@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# X Layer testnet: deploy the factory once, launch the honest and trap tokens, buy and sell, check both.
-# usage: script/testnet-journey.sh     (needs ZKEY, the testnet proving key, for the first deploy)
+# X Layer testnet: deploy the factory if asked, launch the honest and trap tokens, buy and sell, check both.
+# usage: [REDEPLOY=1] script/testnet-journey.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export TMPDIR="$HOME/.cache/taurus-tmp"; mkdir -p "$TMPDIR"
@@ -17,18 +17,13 @@ export DEPLOYER_KEY="0x${KEY#0x}"; unset KEY
 # transaction links of the last broadcast of a script
 links() { node -p "require('./broadcast/$1/1952/run-latest.json').receipts.map((r) => 'https://web3.okx.com/explorer/x-layer-testnet/tx/' + r.transactionHash).join('\n')"; }
 
-if [[ ! -f deployments/1952-launch.json ]]; then
-  mkdir -p src/generated
-  (cd ../zk && node --max-old-space-size=2048 -e '
-    const snarkjs = require("snarkjs"), fs = require("fs");
-    const groth16 = fs.readFileSync("node_modules/snarkjs/templates/verifier_groth16.sol.ejs", "utf8");
-    snarkjs.zKey.exportSolidityVerifier(process.env.ZKEY, { groth16 }).then((sol) => {
-      fs.writeFileSync("../contracts/src/generated/ClearingVerifier.sol", sol.replace("contract Groth16Verifier", "contract ClearingVerifier"));
-      process.exit(0);
-    });')
+# one sender at a time: the key is shared
+LOCK="$HOME/.cache/taurus-keys/keyA.lock"
+if [[ ${REDEPLOY:-} ]]; then
+  # the clearing verifier is fixed by the proving key, so a new factory keeps the one already deployed
+  export VERIFIER=$(addr 1952-launch ClearingVerifier)
   OUT=$(POOL_MANAGER=$(addr 1952 PoolManager) PROCESSOR=$(addr 1952 Processor) PROTOCOL_SHARE_BPS=2000 \
-    forge script script/DeployLaunch.s.sol --rpc-url "$RPC" --slow --broadcast)
-  VERIFIER=$(awk '$1 == "verifier" {print $2}' <<<"$OUT")
+    flock "$LOCK" forge script script/DeployLaunch.s.sol --rpc-url "$RPC" --slow --broadcast)
   FACTORY=$(awk '$1 == "factory" {print $2}' <<<"$OUT")
   HOOK=$(awk '$1 == "hook" {print $2}' <<<"$OUT")
   for a in "$VERIFIER" "$FACTORY" "$HOOK"; do
@@ -43,7 +38,7 @@ if [[ ! -f deployments/1952-launch.json ]]; then
 fi
 
 export FACTORY=$(addr 1952-launch LaunchFactory)
-OUT=$(forge script script/Journey.s.sol --rpc-url "$RPC" --slow --broadcast)
+OUT=$(flock "$LOCK" forge script script/Journey.s.sol --rpc-url "$RPC" --slow --broadcast)
 echo "== launch, launch, buy, approve, sell"
 links Journey.s.sol
 for ID in $(awk '$1 == "honest" || $1 == "trap" {print $2}' <<<"$OUT"); do

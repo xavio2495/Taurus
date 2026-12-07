@@ -40,6 +40,7 @@ contract LaunchFactory is ILaunchFactory {
     error BadSupply();
     error BadRule();
     error NoAuction();
+    error BadPrice();
     error AlreadyOpen();
     error NotPoolManager();
 
@@ -89,6 +90,7 @@ contract LaunchFactory is ILaunchFactory {
     ) external returns (uint256 id, address token, address auction) {
         uint256 forSale = a.supplyLots * a.lot;
         if (forSale >= supply) revert BadSupply(); // some supply has to be left for the pool
+        _requireSeedable(supply, a);
         (id, token) = _create(name, symbol, supply, circuitId, quote);
         auction = address(
             auctionDeployer.deploy(
@@ -101,6 +103,22 @@ contract LaunchFactory is ILaunchFactory {
         launches[id].auction = auction;
         SafeTransferLib.safeTransfer(ERC20(token), auction, forSale);
         emit Launched(id, token, msg.sender, auction, circuitId, launches[id].netlistHash);
+    }
+
+    /// seed() must succeed for every price the auction can reach, or the proceeds are stuck in it. So the price
+    /// has to fit the pool's range and the liquidity it implies has to stay under the pool's per-tick cap.
+    function _requireSeedable(uint256 supply, AuctionParams calldata a) private pure {
+        uint256 low = a.reservePrice * a.tick; // quote per lot
+        uint256 high = 4095 * a.tick; // the auction's prices are 12 bits
+        // 2^25 ticks is more than every deposit of a full auction
+        if (a.lot >= 1 << 128 || a.tick >= 1 << 101 || low > high || high >= a.lot << 64 || a.lot >= low << 64) {
+            revert BadPrice();
+        }
+        uint256 sqrtLow = FixedPointMathLib.sqrt(FullMath.mulDiv(low, 1 << 192, a.lot));
+        uint256 sqrtHigh = FixedPointMathLib.sqrt(FullMath.mulDiv(high, 1 << 192, a.lot));
+        if (FullMath.mulDiv(supply, sqrtHigh, Q96) > 1 << 111 || FullMath.mulDiv(a.tick << 25, Q96, sqrtLow) > 1 << 111) {
+            revert BadPrice();
+        }
     }
 
     function seed(uint256 id) external {

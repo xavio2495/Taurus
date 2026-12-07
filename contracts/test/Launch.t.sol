@@ -273,8 +273,12 @@ contract LaunchTest is Test {
     address constant LOW = address(0x1001);
     address constant HIGH = address(0xFFfFfFffFFfffFFfFFfFFFFFffFFFffffFfFFFfF);
 
-    function _quote(address at) internal returns (LaunchToken q) {
-        deployCodeTo("LaunchToken.sol:LaunchToken", abi.encode("Q", "Q", 1e30, address(this)), at);
+    function _quote(address at) internal returns (LaunchToken) {
+        return _quote(at, 1e30);
+    }
+
+    function _quote(address at, uint256 supply) internal returns (LaunchToken q) {
+        deployCodeTo("LaunchToken.sol:LaunchToken", abi.encode("Q", "Q", supply, address(this)), at);
         q = LaunchToken(at);
         q.approve(address(router), type(uint256).max);
         q.approve(address(this), type(uint256).max);
@@ -334,6 +338,60 @@ contract LaunchTest is Test {
     }
 
     // ---- opening auction ----
+
+    function _params(uint256 lot, uint256 tick, uint256 supplyLots, uint256 reserve)
+        internal
+        view
+        returns (ILaunchFactory.AuctionParams memory)
+    {
+        uint256 t = block.timestamp;
+        return ILaunchFactory.AuctionParams(
+            bytes32(uint256(1)), lot, tick, supplyLots, reserve, 1, 1000, t + 100, t + 200, t + 300, t + 400
+        );
+    }
+
+    function test_unseedablePricesAreRefused() public {
+        // too dear per token unit, too cheap, and a supply whose liquidity would not fit a tick
+        uint256[3] memory lot = [uint256(1), 1e30, 1e20];
+        uint256[3] memory tick = [uint256(1e30), 1, 1e30];
+        uint256[3] memory supply = [uint256(1e27), 1e33, 1e37];
+        for (uint256 i = 0; i < 3; i++) {
+            vm.expectRevert(LaunchFactory.BadPrice.selector);
+            factory.launchWithAuction("A", "A", supply[i], honest, address(0), _params(lot[i], tick[i], 1, 1));
+        }
+    }
+
+    /// one bid with the largest deposit a bid can make
+    function _bidSettleSeed(uint256 id, OpeningAuction au, LaunchToken q, uint256 tick, uint256 result) internal {
+        uint256 deposit = ((1 << 20) - 1) * tick;
+        q.approve(address(au), deposit);
+        au.commit(1, deposit);
+        vm.warp(block.timestamp + 100);
+        uint256[2] memory z;
+        uint256[2][2] memory zz;
+        au.settle(z, zz, z, result);
+        factory.seed(id);
+    }
+
+    /// whatever launchWithAuction accepts must be seedable, at the reserve and at the highest price
+    function testFuzz_acceptedAuctionsAlwaysSeed(uint8 lotBits, uint8 tickBits, uint8 supplyBits, bool top, bool tokenFirst)
+        public
+    {
+        uint256 lot = 1 << bound(lotBits, 0, 120);
+        uint256 tick = 1 << bound(tickBits, 0, 100);
+        uint256 supply = (1 << bound(supplyBits, 12, 126));
+        uint256 lots = supply / 2 / lot;
+        vm.assume(lots > 0);
+        if (lots > 4095) lots = 4095;
+        LaunchToken q = _quote(tokenFirst ? HIGH : LOW, type(uint256).max);
+        try factory.launchWithAuction("A", "A", supply, honest, address(q), _params(lot, tick, lots, 1)) returns (
+            uint256 id, address, address au
+        ) {
+            _bidSettleSeed(id, OpeningAuction(payable(au)), q, tick, (top ? 4095 : 1) | ((lots > 255 ? 255 : lots) << 12));
+        } catch (bytes memory err) {
+            assertEq(bytes4(err), LaunchFactory.BadPrice.selector);
+        }
+    }
 
     function _auction() internal returns (LaunchToken token, OpeningAuction auction) {
         uint256 t = block.timestamp;
