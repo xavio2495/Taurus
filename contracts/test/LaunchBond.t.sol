@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {LaunchTest} from "./Launch.t.sol";
+import {LaunchSetup} from "./Launch.t.sol";
 import {LaunchBond} from "../src/LaunchBond.sol";
 import {LaunchToken} from "../src/LaunchToken.sol";
 
-contract LaunchBondTest is LaunchTest {
+contract LaunchBondTest is LaunchSetup {
     LaunchBond bonds;
     address constant REFUTER = address(0xbeef);
     uint256 constant BOND = 1 ether;

@@ -34,7 +34,8 @@ contract YesVerifier {
     }
 }
 
-contract LaunchTest is Test {
+/// deployment and swap helpers, without tests
+contract LaunchSetup is Test {
     using StateLibrary for IPoolManager;
 
     uint256 constant SUPPLY = 1e27;
@@ -110,6 +111,11 @@ contract LaunchTest is Test {
             ""
         );
     }
+
+}
+
+contract LaunchTest is LaunchSetup {
+    using StateLibrary for IPoolManager;
 
     function test_encoderMatchesSharedVectors() public view {
         string memory v = vm.readFile("../circuits/rules/vectors.json");
