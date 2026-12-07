@@ -1,7 +1,7 @@
 // The bidder side of OpeningAuction, free of React so a script can drive it too.
 import { parseAbi, type Account, type Address, type PublicClient, type WalletClient } from "viem";
 import { poseidon4 } from "poseidon-lite";
-import { endpointId, sealOpening, type Route } from "./seal.ts";
+import { endpointId, openReceipt, sealOpening, type Receipt, type Route } from "./seal.ts";
 
 export const auctionAbi = parseAbi([
   "struct Config { address token; address currency; address seller; address verifier; bytes32 proverKey; uint256 lot; uint256 tick; uint256 supplyLots; uint256 reservePrice; uint256 minDepositTicks; uint256 forfeitBps; uint256 commitEnd; uint256 proveEnd; uint256 revealEnd; uint256 voidAt; }",
@@ -132,6 +132,9 @@ export const claimBid = (c: Clients, auction: Address, index: number) =>
 
 export const relayAbi = parseAbi([
   "function send(address circuits, uint256 tokenId, bytes32 to, bytes32 ref, bytes payload) returns (uint256)",
+  "struct Entry { address from; uint56 blockNumber; uint40 timestamp; bytes32 digest; }",
+  "function inboxCount(bytes32 to) view returns (uint256)",
+  "function inboxPage(bytes32 to, uint256 start, uint256 n) view returns (Entry[])",
   "event Sent(bytes32 indexed to, address indexed from, bytes32 indexed ref, uint256 inboxIndex, uint256 outboxIndex, bytes payload)",
 ]);
 
@@ -155,6 +158,28 @@ export async function deliverToProver(c: Clients, hub: Address, auction: Address
 }
 
 export const claimRefund = (c: Clients, auction: Address) => send(c, { address: auction, abi: auctionAbi, functionName: "claimRefund" });
+
+/** The prover's receipt arrives in the inbox of the bidder's own address (a plain account can be addressed). */
+export async function findReceipt(client: PublicClient, hub: Address, chainId: number, auction: Address, o: Opening): Promise<Receipt | null> {
+  const commitment = commitmentOf(o);
+  const to = endpointId(chainId, o.bidder);
+  const count = await client.readContract({ address: hub, abi: relayAbi, functionName: "inboxCount", args: [to] });
+  // newest first; the entry gives the block, so no log range has to be scanned
+  const start = count > BigInt(20) ? count - BigInt(20) : BigInt(0);
+  const entries = await client.readContract({ address: hub, abi: relayAbi, functionName: "inboxPage", args: [to, start, BigInt(20)] });
+  for (const entry of [...entries].reverse()) {
+    const block = BigInt(entry.blockNumber);
+    const logs = await client.getContractEvents({
+      address: hub, abi: relayAbi, eventName: "Sent", args: { to, ref: routeFor(chainId, hub, auction, o.bidder, commitment).ref }, fromBlock: block, toBlock: block,
+    });
+    for (const { args } of logs) {
+      const route: Route = { to, from: endpointId(chainId, args.from!), ref: args.ref!, hub };
+      const receipt = openReceipt(o.salt, route, args.payload!);
+      if (receipt) return receipt;
+    }
+  }
+  return null;
+}
 
 export async function readAuction(client: PublicClient, auction: Address) {
   const read = <T>(functionName: string, args: unknown[] = []) =>

@@ -7,13 +7,15 @@ import {
 } from "viem";
 import { ADDRESSES, CHAIN_ID } from "../deployments";
 import {
-  MAX_DEPOSIT_TICKS, MAX_PRICE_TICKS, MAX_QTY_LOTS, NATIVE, auctionAbi, claimBid, claimRefund, commitBid, commitmentOf, deliverToProver, erc20Abi,
+  MAX_DEPOSIT_TICKS, MAX_PRICE_TICKS, MAX_QTY_LOTS, NATIVE, auctionAbi, claimBid, claimRefund, findReceipt, commitBid, commitmentOf, deliverToProver, erc20Abi,
   loadOpenings, newOpening, phaseOf, readAuction, revealBid, saveOpening, storageKey, type AuctionState, type Opening,
 } from "./bidder";
+import type { Receipt } from "./seal.ts";
 
 const RPC = process.env.NEXT_PUBLIC_RPC ?? (CHAIN_ID === 196 ? "https://rpc.xlayer.tech" : "https://testrpc.xlayer.tech");
 // the message hub openings are sealed through
 const HUB = (process.env.NEXT_PUBLIC_HUB ?? ADDRESSES.RelayHub) as Address;
+const EXPLORER_TX = "https://web3.okx.com/explorer/x-layer-testnet/tx/";
 const chain = defineChain({
   id: CHAIN_ID,
   name: "Testnet",
@@ -47,6 +49,7 @@ export function Auction() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [owed, setOwed] = useState(BigInt(0));
+  const [receipts, setReceipts] = useState<Record<string, Receipt>>({});
 
   const refresh = useCallback(async () => {
     if (!address) return;
@@ -72,6 +75,20 @@ export function Auction() {
     const timer = setInterval(refresh, 5000);
     return () => { clearTimeout(first); clearInterval(timer); };
   }, [refresh]);
+
+  const settled = state?.settled;
+  useEffect(() => {
+    if (!address || !settled) return;
+    const missing = openings.filter((o) => !receipts[o.salt]);
+    if (!missing.length) return;
+    Promise.all(missing.map(async (o) => [o.salt, await findReceipt(client, HUB, CHAIN_ID, address, o)] as const)).then(
+      (found) => {
+        const got = found.filter((f): f is readonly [string, Receipt] => f[1] !== null);
+        if (got.length) setReceipts((r) => ({ ...r, ...Object.fromEntries(got) }));
+      },
+      () => {}, // a receipt is a convenience: the result table is the record
+    );
+  }, [address, settled, openings, receipts]);
 
   const token = state?.config.token;
   const [sale, setSale] = useState<Unit>();
@@ -170,6 +187,7 @@ export function Auction() {
 
       <ul className="mt-4 list-disc space-y-1 pl-5 text-sm">
         <li>The Taurus prover can read your bid once sent; the launcher and the public cannot.</li>
+        <li>The proof key&apos;s first setup phase is a public ceremony; the second had a single contributor, which is fine on testnet only.</li>
         <li>If no proof arrives, someone with several bids can choose which to reveal, at that cost for each one withheld.</li>
         <li>Bids at the same price are filled in slot order, which is the order they were committed until a slot changes hands.</li>
         <li>With all 16 slots taken, a larger deposit evicts the smallest one, which is refunded. This can happen up to the last block.</li>
@@ -233,6 +251,14 @@ export function Auction() {
             <li key={o.salt} className="rounded border border-foreground/20 p-3">
               <p>{o.qty} lots at up to {money(BigInt(o.price))} each{!bid && " (not on chain: evicted, or the commit never landed)"}</p>
               {bid && <p className="text-sm">Bid #{bid.index}, deposit {money(BigInt(bid.depositTicks))}{bid.revealed && ", revealed"}</p>}
+              {receipts[o.salt] && (
+                <p className="mt-1 text-sm">
+                  Sealed receipt: {receipts[o.salt].lots} lots at {money(BigInt(receipts[o.salt].price))} each, settled in{" "}
+                  <a className="underline break-all" href={`${EXPLORER_TX}${receipts[o.salt].settledIn}`} target="_blank" rel="noopener noreferrer">
+                    {receipts[o.salt].settledIn.slice(0, 10)}…
+                  </a>
+                </p>
+              )}
               {bid && phase === "reveal" && !bid.revealed && (
                 <button className={`${button} mt-2`} disabled={busy} onClick={() => act(async () => { await revealBid(await clients(), address, bid.index, o); return "Revealed."; })}>
                   Reveal bid #{bid.index}

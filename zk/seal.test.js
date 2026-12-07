@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { proverPublicKey, sealOpening, openOpening, endpointId } from "../web/app/auction/seal.ts";
+import { proverPublicKey, sealOpening, openOpening, sealReceipt, openReceipt, endpointId } from "../web/app/auction/seal.ts";
 
 const secret = `0x${"42".repeat(32)}`;
 const route = {
@@ -24,4 +24,14 @@ test("a sealed opening opens only with the prover key, on its own route, untampe
     assert.equal(openOpening(secret, route, `0x${bytes.toString("hex")}`), null, `byte ${byte}`);
   }
   assert.equal(openOpening(secret, route, "0x5453"), null);
+});
+
+test("a receipt opens only with the bid's salt, on its own route", () => {
+  const receipt = { price: 600, lots: 150, settledIn: `0x${"ab".repeat(32)}` };
+  const payload = sealReceipt(opening.salt, route, receipt);
+  assert.deepEqual(openReceipt(opening.salt, route, payload), receipt);
+  assert.equal(openReceipt("1", route, payload), null);
+  assert.equal(openReceipt(opening.salt, { ...route, ref: `0x${"00".repeat(32)}` }, payload), null);
+  // an opening is not mistaken for a receipt
+  assert.equal(openReceipt(opening.salt, route, sealOpening(proverPublicKey(secret), route, opening)), null);
 });

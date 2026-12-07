@@ -8,7 +8,7 @@ import { createPublicClient, createWalletClient, http, parseAbi, defineChain } f
 import { privateKeyToAccount } from "viem/accounts";
 import { commitment } from "./auction.js";
 import { relayAbi, routeFor } from "../web/app/auction/bidder.ts";
-import { endpointId, openOpening, proverPublicKey } from "../web/app/auction/seal.ts";
+import { endpointId, openOpening, proverPublicKey, sealReceipt } from "../web/app/auction/seal.ts";
 import { prove } from "./prove.js";
 import { RELEASE } from "./release.js";
 
@@ -86,7 +86,27 @@ const { request } = await client.simulateContract(call).catch((e) => {
   if (/BadProof/.test(e.message)) throw new Error(`the proof was refused: this auction's verifier needs its own proving key. For testnet auctions delete out/auction.zkey and out/auction_js, so that the key from ${RELEASE} is used.`);
   throw e;
 });
-const hash = await createWalletClient({ account, chain, transport: http(RPC) }).writeContract(request);
+const wallet = createWalletClient({ account, chain, transport: http(RPC) });
+const hash = await wallet.writeContract(request);
 const receipt = await client.waitForTransactionReceipt({ hash });
-console.log(JSON.stringify({ hash, status: receipt.status, gasUsed: String(receipt.gasUsed) }));
+
+// the prover tells each bidder its result, sealed, at the bidder's own address
+const receipts = [];
+if (receipt.status === "success" && now < config.proveEnd) {
+  const price = Number(BigInt(result) & 0xfffn);
+  for (const [i, [bidder, , , , c]] of onChain.entries()) {
+    const to = endpointId(chain.id, bidder);
+    const route = { to, from: endpointId(chain.id, account.address), ref: routeFor(chain.id, HUB, address, bidder, c).ref, hub: HUB };
+    const payload = sealReceipt(String(openings[i].salt), route, { price, lots: Number((BigInt(result) >> BigInt(12 + 8 * i)) & 0xffn), settledIn: hash });
+    try {
+      const sent = await wallet.writeContract({ address: HUB, abi: relayAbi, functionName: "send", args: ["0x0000000000000000000000000000000000000000", 0n, to, route.ref, payload] });
+      await client.waitForTransactionReceipt({ hash: sent });
+      receipts.push(sent);
+    } catch (e) {
+      // the settlement stands without it
+      console.error(`receipt for bid ${i} not sent: ${e.shortMessage ?? e.message}`);
+    }
+  }
+}
+console.log(JSON.stringify({ hash, status: receipt.status, gasUsed: String(receipt.gasUsed), receipts }));
 process.exit(receipt.status === "success" ? 0 : 1);

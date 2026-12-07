@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { generatePrivateKey } from "viem/accounts";
 import { commitment } from "./auction.js";
 import { createWalletClient, createPublicClient, http } from "viem";
-import { deliverToProver } from "../web/app/auction/bidder.ts";
+import { deliverToProver, findReceipt } from "../web/app/auction/bidder.ts";
 import { proverPublicKey } from "../web/app/auction/seal.ts";
 import { referenceClearing } from "../circuits/clearing/reference.js";
 import { RPC, HUB, client, account, deployer, deploy, send, read } from "./chain.js";
@@ -64,6 +64,12 @@ async function run(path) {
   const want = referenceClearing({ bids: included, reserve, supply });
   assert.equal(await read(auction, "clearingPrice"), BigInt(want.price));
   for (const b of bids) assert.equal(await read(auction, "allocation", [BigInt(b.i)]), BigInt(want.alloc[b.i]));
+  if (path === "sealed") {
+    for (const b of bids) {
+      const receipt = await findReceipt(publicClient, HUB, client.chain.id, auction.address, { ...b, bidder: b.who.address });
+      assert.deepEqual([receipt.price, receipt.lots], [want.price, want.alloc[b.i]]);
+    }
+  }
   console.log(path, "price", want.price, "alloc", want.alloc.join(","), log.trim());
 }
 
