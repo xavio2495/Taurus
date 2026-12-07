@@ -42,6 +42,7 @@ contract LaunchSetup is Test {
     int24 constant START = 138_180; // about a million tokens per coin
     address constant LAUNCHER = address(0x1a);
     address constant PROTOCOL = address(0x9e);
+    bytes32 constant PROVER_KEY = bytes32(uint256(0x9707e5));
 
     IPoolManager manager;
     PoolSwapTest router;
@@ -62,7 +63,7 @@ contract LaunchSetup is Test {
         AuctionDeployer deployer = new AuctionDeployer();
         IClearingVerifier verifier = IClearingVerifier(address(new YesVerifier()));
         bytes32 salt = _mine();
-        factory = new LaunchFactory(manager, ICircuits(address(processor)), verifier, deployer, PROTOCOL, 2000, salt);
+        factory = new LaunchFactory(manager, ICircuits(address(processor)), verifier, deployer, PROVER_KEY, PROTOCOL, 2000, salt);
         hook = factory.hook();
         vm.deal(address(this), 1000 ether);
     }
@@ -327,7 +328,7 @@ contract LaunchTest is LaunchSetup {
             LaunchToken q = _quote(i == 0 ? LOW : HIGH);
             uint256 t = block.timestamp;
             ILaunchFactory.AuctionParams memory a = ILaunchFactory.AuctionParams(
-                bytes32(uint256(1)), SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 200, t + 300, t + 400
+                SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 200, t + 300, t + 400
             );
             (uint256 id, address token, address au) = factory.launchWithAuction("A", "A", SUPPLY, honest, address(q), a);
             q.approve(au, type(uint256).max);
@@ -352,7 +353,7 @@ contract LaunchTest is LaunchSetup {
     {
         uint256 t = block.timestamp;
         return ILaunchFactory.AuctionParams(
-            bytes32(uint256(1)), lot, tick, supplyLots, reserve, 1, 1000, t + 100, t + 200, t + 300, t + 400
+            lot, tick, supplyLots, reserve, 1, 1000, t + 100, t + 200, t + 300, t + 400
         );
     }
 
@@ -402,7 +403,7 @@ contract LaunchTest is LaunchSetup {
     function _auction() internal returns (LaunchToken token, OpeningAuction auction) {
         uint256 t = block.timestamp;
         ILaunchFactory.AuctionParams memory a = ILaunchFactory.AuctionParams(
-            bytes32(uint256(1)), SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 200, t + 300, t + 400
+            SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 200, t + 300, t + 400
         );
         vm.prank(LAUNCHER);
         (, address tok, address au) = factory.launchWithAuction("A", "A", SUPPLY, honest, address(0), a);
@@ -412,6 +413,7 @@ contract LaunchTest is LaunchSetup {
     function test_seedAtClearingPriceLocksProceeds() public {
         (LaunchToken token, OpeningAuction auction) = _auction();
         assertEq(token.balanceOf(address(auction)), SUPPLY / 2);
+        assertEq(auction.getConfig().proverKey, PROVER_KEY);
         auction.commit{value: 200_000 * 1e12}(1, 200_000 * 1e12);
         vm.expectRevert();
         factory.seed(0);

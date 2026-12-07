@@ -14,8 +14,8 @@ interface ILaunchFactory {
         bytes32 poolId; // zero until the pool is open
     }
 
+    /// The verifier and the prover key are the factory's: a launcher choosing the key could read every bid.
     struct AuctionParams {
-        bytes32 proverKey;
         uint256 lot;
         uint256 tick;
         uint256 supplyLots;

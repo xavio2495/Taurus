@@ -34,6 +34,7 @@ contract LaunchFactory is ILaunchFactory {
     RuleHook public immutable hook;
     AuctionDeployer public immutable auctionDeployer;
     IClearingVerifier public immutable verifier;
+    bytes32 public immutable proverKey; // openings are sealed to this key, whoever launches
 
     Launch[] internal launches;
 
@@ -50,11 +51,14 @@ contract LaunchFactory is ILaunchFactory {
         ICircuits processor_,
         IClearingVerifier verifier_,
         AuctionDeployer auctionDeployer_,
+        bytes32 proverKey_,
         address protocol,
         uint256 protocolShareBps,
         bytes32 hookSalt
     ) {
         (poolManager, processor, verifier, auctionDeployer) = (poolManager_, processor_, verifier_, auctionDeployer_);
+        require(proverKey_ != 0, "prover key");
+        proverKey = proverKey_;
         hook = new RuleHook{salt: hookSalt}(poolManager_, processor_, protocol, protocolShareBps);
         uint160 flags = uint160(address(hook)) & 0x3fff;
         require(flags == (1 << 13 | 1 << 6 | 1 << 2), "hook address");
@@ -95,7 +99,7 @@ contract LaunchFactory is ILaunchFactory {
         auction = address(
             auctionDeployer.deploy(
                 OpeningAuction.Config(
-                    token, quote, address(this), verifier, a.proverKey, a.lot, a.tick, a.supplyLots, a.reservePrice,
+                    token, quote, address(this), verifier, proverKey, a.lot, a.tick, a.supplyLots, a.reservePrice,
                     a.minDepositTicks, a.forfeitBps, a.commitEnd, a.proveEnd, a.revealEnd, a.voidAt
                 )
             )

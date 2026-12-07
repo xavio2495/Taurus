@@ -21,7 +21,8 @@ links() { node -p "require('./broadcast/$1/1952/run-latest.json').receipts.map((
 LOCK="$HOME/.cache/taurus-keys/keyA.lock"
 if [[ ${REDEPLOY:-} ]]; then
   # the clearing verifier is fixed by the proving key, so a new factory keeps the one already deployed
-  export VERIFIER=$(addr 1952-launch ClearingVerifier)
+  # VERIFIER and PROVER_KEY default to the recorded ones; pass them to change either
+  export VERIFIER=${VERIFIER:-$(addr 1952-launch ClearingVerifier)} PROVER_KEY=${PROVER_KEY:-$(addr 1952-launch ProverKey)}
   OUT=$(POOL_MANAGER=$(addr 1952 PoolManager) PROCESSOR=$(addr 1952 Processor) PROTOCOL_SHARE_BPS=2000 \
     flock "$LOCK" forge script script/DeployLaunch.s.sol --rpc-url "$RPC" --slow --broadcast)
   FACTORY=$(awk '$1 == "factory" {print $2}' <<<"$OUT")
@@ -32,8 +33,9 @@ if [[ ${REDEPLOY:-} ]]; then
     [[ $(cast code --rpc-url "$RPC" "$a") != 0x ]] || { echo "no code at $a" >&2; exit 1; }
   done
   DEPLOYER=$(cast call --rpc-url "$RPC" "$FACTORY" 'auctionDeployer()(address)')
-  printf '{\n  "AuctionDeployer": "%s",\n  "ClearingVerifier": "%s",\n  "LaunchFactory": "%s",\n  "RuleHook": "%s"\n}\n' \
-    "$DEPLOYER" "$VERIFIER" "$FACTORY" "$HOOK" > deployments/1952-launch.json
+  # no bond contract yet: it pins the factory, so testnet-bond.sh deploys a new one
+  printf '{\n  "AuctionDeployer": "%s",\n  "ClearingVerifier": "%s",\n  "LaunchFactory": "%s",\n  "ProverKey": "%s",\n  "RuleHook": "%s"\n}\n' \
+    "$DEPLOYER" "$VERIFIER" "$FACTORY" "$PROVER_KEY" "$HOOK" > deployments/1952-launch.json
   links DeployLaunch.s.sol
 fi
 
