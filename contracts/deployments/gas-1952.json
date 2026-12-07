@@ -1,0 +1,80 @@
+{
+  "chainId": 1952,
+  "rows": [
+    {
+      "action": "deploy Processor",
+      "gas": 1224831,
+      "tx": "0x9e00c4be143ff2d29c46c979c3d8baa7617e0b9518a81c9cc5b72c5d1521116e"
+    },
+    {
+      "action": "tape out honest rule",
+      "gas": 448291,
+      "tx": "0x27abfdded20022173e2f4843095bfb55eaaf26c9786ebb16fefcb698b3ef1f24"
+    },
+    {
+      "action": "tape out trap rule",
+      "gas": 468834,
+      "tx": "0xbeca74b4a84888570e057e90c2382de5936d4bea91e54a6628201495ea150bb4"
+    },
+    {
+      "action": "tape out clearing",
+      "gas": 89872182,
+      "tx": "0x9f01d80171727886afda4d5407628d545abde6376e8f5fb7a3688eb9bf67b1d2"
+    },
+    {
+      "action": "tape out funding",
+      "gas": 3079603,
+      "tx": "0xd9293810e4c99f2a2af2314b7baa1bbf9e44b3c739fa0e5d5314568d1e1f02f6"
+    },
+    {
+      "action": "deploy RelayHub",
+      "gas": 444633,
+      "tx": "0x489ca74fc36fce33813e4510c6ca94898e00f3288eaf54899b2669c43b8723a2"
+    },
+    {
+      "action": "deploy TestUSDT0",
+      "gas": 908296,
+      "tx": "0x2bd1cf97a61b67afaf0c3c8ecd06ec69bcacf77ecc03f401f2b2055f9e2acb9e"
+    },
+    {
+      "action": "deploy PoolManager",
+      "gas": 5243595,
+      "tx": "0x79f8e45b933999fec5a34a445bf931430640a1137a4590e4c895d1eeac923659"
+    },
+    {
+      "action": "deploy StateView",
+      "gas": 812653,
+      "tx": "0xafc7562abc765f4e79ac32f8264416f4d3694a76ec9d687874eb2338436e9c36"
+    },
+    {
+      "action": "deploy PositionManager",
+      "gas": 4445497,
+      "tx": "0x0dc98ad8241418281aa35fbfb0bda87b6ee158299cee83cee1bf1160e4a2743d"
+    },
+    {
+      "action": "deploy PoolSwapTest",
+      "gas": 1544929,
+      "tx": "0x61afb820af759c9d56788bd45fc87429ad53f672b365621d28bdddecebf7540d"
+    },
+    {
+      "action": "commit a bid",
+      "gas": 94944,
+      "source": "test on a testnet fork"
+    },
+    {
+      "action": "settle (16 bids)",
+      "gas": 774534,
+      "source": "test on a testnet fork"
+    },
+    {
+      "action": "verify the clearing proof",
+      "gas": 421569,
+      "source": "test on a testnet fork"
+    },
+    {
+      "action": "claim",
+      "gas": 52109,
+      "source": "test on a testnet fork"
+    }
+  ]
+}

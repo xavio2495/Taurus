@@ -14,3 +14,5 @@ generated/
 contracts/netlists/
 contracts/out-v4/
 contracts/cache-v4/
+contracts/out-verify/
+contracts/cache-verify/

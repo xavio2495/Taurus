@@ -66,7 +66,8 @@ contract ConformanceTest is Test {
     }
 
     function _both(string memory name, uint32 nIn, uint32 nOut, uint256 vectors) private {
-        if (!forked) return vm.skip(true);
+        if (!forked) return vm.skip(true, "set FORK_RPC");
+        if (!vm.exists(string.concat("netlists/", name, ".hex"))) return vm.skip(true, "run: node script/netlists.mjs");
         bytes memory net = vm.parseBytes(vm.readFile(string.concat("netlists/", name, ".hex")));
         uint256 live = ILive(LIVE).tapeout{value: ILive(LIVE).TAPEOUT_FEE()}(net, nIn, nOut);
         _compare(LIVE, live, ours.tapeout(net, nIn, nOut), vectors);

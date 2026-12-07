@@ -56,7 +56,7 @@ contract InfraTest is Test {
     }
 
     function test_gas() public {
-        if (!vm.exists("netlists/clearing.hex")) return vm.skip(true);
+        if (!vm.exists("netlists/clearing.hex")) return vm.skip(true, "run: node script/netlists.mjs");
         Processor p = new Processor();
         bytes memory net = vm.parseBytes(vm.readFile("netlists/clearing.hex"));
         uint256 g = gasleft();

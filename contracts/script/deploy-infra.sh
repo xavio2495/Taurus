@@ -14,6 +14,20 @@ set +x
 DEPLOYER_KEY="0x${KEY#0x}"; unset KEY
 export DEPLOYER_KEY
 
+# The forge script rewrites the address file: a broadcast keeps what others recorded in it,
+# a dry run leaves it untouched.
+BEFORE="$TMPDIR/1952.previous.json"
+cp deployments/1952.json "$BEFORE" 2>/dev/null || echo '{}' > "$BEFORE"
+if [[ " $* " == *" --broadcast "* ]]; then
+  restore() {
+    node -e 'const fs = require("fs"), [a, b] = process.argv.slice(1).map((f) => JSON.parse(fs.readFileSync(f)));
+      fs.writeFileSync(process.argv[2], JSON.stringify({ ...a, ...b }, null, 2) + "\n")' "$BEFORE" deployments/1952.json
+  }
+else
+  restore() { cp "$BEFORE" deployments/1952.json; }
+fi
+trap restore EXIT
+
 forge script script/DeployInfra.s.sol --rpc-url "$RPC" --slow "$@"
 
 if [[ " $* " == *" --broadcast "* ]]; then
