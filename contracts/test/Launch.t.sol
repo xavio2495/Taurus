@@ -1,0 +1,395 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+import {Test} from "forge-std/Test.sol";
+import {PoolManager} from "v4-core/src/PoolManager.sol";
+import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
+import {PoolSwapTest} from "v4-core/src/test/PoolSwapTest.sol";
+import {PoolKey} from "v4-core/src/types/PoolKey.sol";
+import {PoolId} from "v4-core/src/types/PoolId.sol";
+import {Currency} from "v4-core/src/types/Currency.sol";
+import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
+import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
+import {TickMath} from "v4-core/src/libraries/TickMath.sol";
+import {CustomRevert} from "v4-core/src/libraries/CustomRevert.sol";
+import {Hooks} from "v4-core/src/libraries/Hooks.sol";
+import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
+import {LaunchFactory} from "../src/LaunchFactory.sol";
+import {LaunchToken} from "../src/LaunchToken.sol";
+import {RuleHook} from "../src/RuleHook.sol";
+import {RuleSchema} from "../src/RuleSchema.sol";
+import {AuctionDeployer} from "../src/AuctionDeployer.sol";
+import {OpeningAuction, IClearingVerifier} from "../src/OpeningAuction.sol";
+import {ILaunchFactory} from "../src/interfaces/ILaunchFactory.sol";
+import {ICircuits} from "../src/interfaces/ICircuits.sol";
+import {MockProcessor} from "./MockProcessor.sol";
+
+contract YesVerifier {
+    function verifyProof(uint256[2] calldata, uint256[2][2] calldata, uint256[2] calldata, uint256[36] calldata)
+        external
+        pure
+        returns (bool)
+    {
+        return true;
+    }
+}
+
+contract LaunchTest is Test {
+    using StateLibrary for IPoolManager;
+
+    uint256 constant SUPPLY = 1e27;
+    int24 constant START = 138_180; // about a million tokens per coin
+    address constant LAUNCHER = address(0x1a);
+    address constant PROTOCOL = address(0x9e);
+
+    IPoolManager manager;
+    PoolSwapTest router;
+    MockProcessor processor;
+    LaunchFactory factory;
+    RuleHook hook;
+    uint256 honest;
+    uint256 trap;
+    string json;
+
+    receive() external payable {}
+
+    function setUp() public virtual {
+        manager = _manager();
+        router = new PoolSwapTest(manager);
+        processor = new MockProcessor();
+        json = vm.readFile("test/fixtures/rules.json");
+        honest = processor.add(vm.parseJsonBytes(json, ".honest"));
+        trap = processor.add(vm.parseJsonBytes(json, ".trap"));
+        AuctionDeployer deployer = new AuctionDeployer();
+        IClearingVerifier verifier = IClearingVerifier(address(new YesVerifier()));
+        bytes32 salt = _mine();
+        factory = new LaunchFactory(manager, ICircuits(address(processor)), verifier, deployer, PROTOCOL, 2000, salt);
+        hook = factory.hook();
+        vm.deal(address(this), 1000 ether);
+    }
+
+    function _manager() internal virtual returns (IPoolManager) {
+        return new PoolManager(address(this));
+    }
+
+    /// finds the hook salt for the factory this test deploys next
+    function _mine() internal view returns (bytes32) {
+        address at = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+        bytes32 codeHash = keccak256(
+            abi.encodePacked(type(RuleHook).creationCode, abi.encode(manager, processor, PROTOCOL, uint256(2000)))
+        );
+        for (uint256 salt = 0;; salt++) {
+            address a = vm.computeCreate2Address(bytes32(salt), codeHash, at);
+            if (uint160(a) & 0x3fff == (1 << 13 | 1 << 6 | 1 << 2)) return bytes32(salt);
+        }
+        revert();
+    }
+
+    function _launch(uint256 circuit) internal returns (LaunchToken token, PoolKey memory key) {
+        vm.prank(LAUNCHER);
+        (, address t) = factory.launch("Demo", "DEMO", SUPPLY, circuit, address(0), START);
+        token = LaunchToken(t);
+        key = _key(t);
+        token.approve(address(router), type(uint256).max);
+    }
+
+    function _key(address t) internal view returns (PoolKey memory) {
+        return PoolKey(Currency.wrap(address(0)), Currency.wrap(t), 0, 60, IHooks(address(hook)));
+    }
+
+    /// negative = exact input
+    function _swap(PoolKey memory key, bool isBuy, int256 specified) internal {
+        router.swap{value: isBuy ? 100 ether : 0}(
+            key,
+            SwapParams(isBuy, specified, isBuy ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1),
+            PoolSwapTest.TestSettings(false, false),
+            ""
+        );
+    }
+
+    function test_encoderMatchesSharedVectors() public view {
+        string memory v = vm.readFile("../circuits/rules/vectors.json");
+        bool[] memory isSell = vm.parseJsonBoolArray(v, ".isSell");
+        uint256[] memory amount = vm.parseJsonUintArray(v, ".amount");
+        uint256[] memory age = vm.parseJsonUintArray(v, ".age");
+        uint256[] memory volume = vm.parseJsonUintArray(v, ".volume");
+        uint256[] memory supply = vm.parseJsonUintArray(v, ".supply");
+        uint256[] memory features = vm.parseJsonUintArray(v, ".features");
+        assertEq(features.length, 44);
+        for (uint256 i = 0; i < features.length; i++) {
+            assertEq(RuleSchema.encode(isSell[i], amount[i], age[i], volume[i], supply[i]), features[i]);
+        }
+    }
+
+    function test_mockProcessorMatchesReference() public view {
+        uint256[] memory state = vm.parseJsonUintArray(json, ".state");
+        uint256[] memory x = vm.parseJsonUintArray(json, ".x");
+        for (uint256 i = 0; i < x.length; i++) {
+            (bytes memory next, bytes memory out) = processor.step(
+                honest, abi.encodePacked(uint8(state[i])), abi.encodePacked(uint8(x[i]), uint8(x[i] >> 8), uint8(x[i] >> 16))
+            );
+            assertEq(uint8(next[0]), vm.parseJsonUintArray(json, ".next")[i]);
+            assertEq(uint8(out[0]), vm.parseJsonUintArray(json, ".out")[i]);
+        }
+    }
+
+    function test_launchLocksSupplyAndRecords() public {
+        (LaunchToken token,) = _launch(honest);
+        assertEq(token.totalSupply(), SUPPLY);
+        assertApproxEqAbs(token.balanceOf(address(manager)), SUPPLY, 1e12); // no function removes it
+        ILaunchFactory.Launch memory l = factory.getLaunch(0);
+        assertEq(l.netlistHash, sha256(processor.netlist(honest)));
+        assertEq(l.launcher, LAUNCHER);
+        assertTrue(l.poolId != 0);
+    }
+
+    function test_buySellFeeStateAndClaim() public {
+        (LaunchToken token, PoolKey memory key) = _launch(honest);
+        // exact output buy of 0.5% of supply: the fee is paid on top, in the coin
+        uint256 coinBefore = address(this).balance;
+        _swap(key, true, int256(SUPPLY / 200));
+        assertEq(token.balanceOf(address(this)), SUPPLY / 200);
+        uint256 paid = coinBefore - address(this).balance;
+        uint256 owedCoin = hook.owed(LAUNCHER, key.currency0) + hook.owed(PROTOCOL, key.currency0);
+        assertApproxEqAbs(owedCoin, paid * 300 / 10_300, 2); // 3% on the pool's price
+        assertEq(hook.owed(PROTOCOL, key.currency0), owedCoin * 2000 / 10_000);
+
+        // exact input sell: 3% of the coin out
+        coinBefore = address(this).balance;
+        _swap(key, false, -int256(SUPPLY / 400));
+        uint256 got = address(this).balance - coinBefore;
+        uint256 owedNow = hook.owed(LAUNCHER, key.currency0) + hook.owed(PROTOCOL, key.currency0);
+        assertApproxEqAbs((owedNow - owedCoin) * 9700, got * 300, 20_000);
+
+        uint256 share = hook.owed(LAUNCHER, key.currency0);
+        uint256 had = LAUNCHER.balance;
+        vm.prank(LAUNCHER);
+        hook.claim(key.currency0);
+        assertEq(LAUNCHER.balance - had, share);
+    }
+
+    function test_deniedSwapRevertsEverything() public {
+        (LaunchToken token, PoolKey memory key) = _launch(honest);
+        uint256 coin = address(this).balance;
+        (uint160 price,,,) = manager.getSlot0(key.toId());
+        uint24 features = RuleSchema.encode(false, SUPPLY / 100, 0, 0, SUPPLY); // 1% is above the launch cap
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(hook),
+                IHooks.afterSwap.selector,
+                abi.encodeWithSelector(RuleHook.RuleDenied.selector, uint8(1), features, uint8(0)),
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+        this.buy(key, int256(SUPPLY / 100));
+        (uint160 after_,,,) = manager.getSlot0(key.toId());
+        (,, uint256 volume,,, uint8 state,) = hook.pools(key.toId());
+        assertEq(after_, price);
+        assertEq(address(this).balance, coin);
+        assertEq(token.balanceOf(address(this)), 0);
+        assertEq(volume + state, 0);
+    }
+
+    /// the fee is always on the side the swap computed, as a return delta
+    function test_feeIsTakenFromTheUnspecifiedCurrency() public {
+        (LaunchToken token, PoolKey memory key) = _launch(honest);
+        // exact input buy: unspecified = token out
+        _swap(key, true, -0.001 ether);
+        uint256 got = token.balanceOf(address(this));
+        assertApproxEqAbs(_owed(key.currency1), (got + _owed(key.currency1)) * 300 / 10_000, 2);
+        assertEq(_owed(key.currency0), 0);
+        // exact input sell: unspecified = coin out
+        uint256 coin = address(this).balance;
+        _swap(key, false, -int256(got / 2));
+        got = address(this).balance - coin;
+        uint256 coinFee = _owed(key.currency0);
+        assertApproxEqAbs(coinFee, (got + coinFee) * 300 / 10_000, 2);
+        // exact output sell: unspecified = token in, charged on top
+        uint256 tokens = token.balanceOf(address(this));
+        uint256 tokenFee = _owed(key.currency1);
+        _swap(key, false, 0.0001 ether);
+        uint256 spent = tokens - token.balanceOf(address(this));
+        tokenFee = _owed(key.currency1) - tokenFee;
+        assertApproxEqAbs(tokenFee, (spent - tokenFee) * 300 / 10_000, 2);
+        // the hook holds claims for exactly what it owes
+        assertEq(manager.balanceOf(address(hook), key.currency0.toId()), _owed(key.currency0));
+        assertEq(manager.balanceOf(address(hook), key.currency1.toId()), _owed(key.currency1));
+    }
+
+    function _owed(Currency c) internal view returns (uint256) {
+        return hook.owed(LAUNCHER, c) + hook.owed(PROTOCOL, c);
+    }
+
+    function test_phasesOpenWithAgeAndStick() public {
+        (, PoolKey memory key) = _launch(honest);
+        vm.warp(block.timestamp + 64);
+        _swap(key, true, int256(SUPPLY / 100));
+        (,,,,, uint8 state,) = hook.pools(key.toId());
+        assertEq(state, 1);
+        vm.warp(block.timestamp + 4096);
+        _swap(key, true, int256(SUPPLY / 25)); // 4%: above every cap, allowed in the last phase
+        (,,,,, state,) = hook.pools(key.toId());
+        assertEq(state, 7);
+    }
+
+    function buy(PoolKey memory key, int256 amount) external {
+        _swap(key, true, amount);
+    }
+
+    function test_trapTakesNinetyPercentOfALargeSell() public {
+        (, PoolKey memory key) = _launch(trap);
+        _swap(key, true, int256(SUPPLY / 200));
+        vm.warp(block.timestamp + 512);
+        uint256 before = address(this).balance;
+        uint256 owedBefore = hook.owed(LAUNCHER, key.currency0);
+        _swap(key, false, -int256(SUPPLY / 200));
+        uint256 got = address(this).balance - before;
+        uint256 fee = (hook.owed(LAUNCHER, key.currency0) - owedBefore) * 10_000 / 8000;
+        assertApproxEqAbs(fee, got * 9, 100);
+    }
+
+    function test_onlyFactoryOpensPoolsAndOnlyManagerCallsHook() public {
+        LaunchToken other = new LaunchToken("x", "x", 1, address(this));
+        vm.expectRevert();
+        manager.initialize(_key(address(other)), TickMath.getSqrtPriceAtTick(0));
+        vm.expectRevert(RuleHook.NotFactory.selector);
+        hook.register(PoolId.wrap(0), 1, 1, address(this), false);
+        vm.expectRevert(RuleHook.NotPoolManager.selector);
+        hook.beforeInitialize(address(factory), _key(address(other)), 0);
+    }
+
+    function test_unknownCircuitIsRefused() public {
+        vm.expectRevert();
+        factory.launch("x", "x", SUPPLY, 99, address(0), START);
+    }
+
+    // ---- ERC-20 quote, on both sides of the token's address ----
+
+    address constant LOW = address(0x1001);
+    address constant HIGH = address(0xFFfFfFffFFfffFFfFFfFFFFFffFFFffffFfFFFfF);
+
+    function _quote(address at) internal returns (LaunchToken q) {
+        deployCodeTo("LaunchToken.sol:LaunchToken", abi.encode("Q", "Q", 1e30, address(this)), at);
+        q = LaunchToken(at);
+        q.approve(address(router), type(uint256).max);
+        q.approve(address(this), type(uint256).max);
+    }
+
+    function _roundTrip(LaunchToken q, address token, int256 size) internal {
+        bool quoteIs0 = address(q) < token;
+        (address a, address b) = quoteIs0 ? (address(q), token) : (token, address(q));
+        PoolKey memory key = PoolKey(Currency.wrap(a), Currency.wrap(b), 0, 60, IHooks(address(hook)));
+        uint256 had = LaunchToken(token).balanceOf(address(this));
+        _swapAny(key, quoteIs0, -size);
+        uint256 bought = LaunchToken(token).balanceOf(address(this)) - had;
+        assertGt(bought, 0);
+        LaunchToken(token).approve(address(router), type(uint256).max);
+        uint256 quoteHad = q.balanceOf(address(this));
+        _swapAny(key, !quoteIs0, -int256(bought));
+        assertGt(q.balanceOf(address(this)), quoteHad);
+        assertLt(q.balanceOf(address(this)) - quoteHad, uint256(size)); // fees both ways
+    }
+
+    function _swapAny(PoolKey memory key, bool zeroForOne, int256 specified) internal {
+        router.swap(
+            key,
+            SwapParams(zeroForOne, specified, zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1),
+            PoolSwapTest.TestSettings(false, false),
+            ""
+        );
+    }
+
+    function test_erc20QuoteLaunchBothOrders() public {
+        for (uint256 i = 0; i < 2; i++) {
+            LaunchToken q = _quote(i == 0 ? LOW : HIGH);
+            (, address token) = factory.launch("D", "D", SUPPLY, honest, address(q), 0);
+            _roundTrip(q, token, 1e18);
+        }
+    }
+
+    function test_erc20QuoteAuctionSeedBothOrders() public {
+        for (uint256 i = 0; i < 2; i++) {
+            LaunchToken q = _quote(i == 0 ? LOW : HIGH);
+            uint256 t = block.timestamp;
+            ILaunchFactory.AuctionParams memory a = ILaunchFactory.AuctionParams(
+                bytes32(uint256(1)), SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 200, t + 300, t + 400
+            );
+            (uint256 id, address token, address au) = factory.launchWithAuction("A", "A", SUPPLY, honest, address(q), a);
+            q.approve(au, type(uint256).max);
+            OpeningAuction(payable(au)).commit(1, 200_000 * 1e12);
+            vm.warp(t + 100);
+            uint256[2] memory z;
+            uint256[2][2] memory zz;
+            OpeningAuction(payable(au)).settle(z, zz, z, 150 | (uint256(200) << 12));
+            factory.seed(id);
+            assertLt(q.balanceOf(address(factory)), 1e6);
+            assertLt(LaunchToken(token).balanceOf(address(factory)), 1e15);
+            _roundTrip(q, token, 1e15);
+        }
+    }
+
+    // ---- opening auction ----
+
+    function _auction() internal returns (LaunchToken token, OpeningAuction auction) {
+        uint256 t = block.timestamp;
+        ILaunchFactory.AuctionParams memory a = ILaunchFactory.AuctionParams(
+            bytes32(uint256(1)), SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 200, t + 300, t + 400
+        );
+        vm.prank(LAUNCHER);
+        (, address tok, address au) = factory.launchWithAuction("A", "A", SUPPLY, honest, address(0), a);
+        (token, auction) = (LaunchToken(tok), OpeningAuction(payable(au)));
+    }
+
+    function test_seedAtClearingPriceLocksProceeds() public {
+        (LaunchToken token, OpeningAuction auction) = _auction();
+        assertEq(token.balanceOf(address(auction)), SUPPLY / 2);
+        auction.commit{value: 200_000 * 1e12}(1, 200_000 * 1e12);
+        vm.expectRevert();
+        factory.seed(0);
+        vm.warp(block.timestamp + 100);
+        uint256[2] memory z;
+        uint256[2][2] memory zz;
+        auction.settle(z, zz, z, 150 | (uint256(200) << 12)); // 200 lots at 150 ticks
+        uint256 held = address(manager).balance;
+        factory.seed(0);
+
+        PoolKey memory key = _key(address(token));
+        (uint160 sqrtPrice,,,) = manager.getSlot0(key.toId());
+        // tokens per coin = lot / (price * tick)
+        uint256 expected = (SUPPLY / 2000) / (150 * 1e12);
+        assertApproxEqRel((uint256(sqrtPrice) * sqrtPrice) >> 192, expected, 0.001e18);
+        assertLt(address(factory).balance, 1e6); // proceeds are in the pool
+        assertLt(token.balanceOf(address(factory)), 1e15);
+        assertEq(address(manager).balance - held, 200 * 150 * 1e12 - address(factory).balance);
+        vm.expectRevert(LaunchFactory.AlreadyOpen.selector);
+        factory.seed(0);
+    }
+
+    function test_seedAfterVoidOpensAtReserve() public {
+        (LaunchToken token,) = _auction();
+        vm.warp(block.timestamp + 400);
+        factory.seed(0);
+        (uint160 sqrtPrice,,,) = manager.getSlot0(_key(address(token)).toId());
+        assertApproxEqRel((uint256(sqrtPrice) * sqrtPrice) >> 192, (SUPPLY / 2000) / (100 * 1e12), 0.001e18);
+        // the half that was never sold is locked in the pool; only the unclaimed half stays in the auction
+        assertGt(token.balanceOf(address(manager)), SUPPLY * 99 / 100);
+    }
+}
+
+/// The same journeys against the Uniswap v4 PoolManager deployed on X Layer mainnet.
+/// Run with XLAYER_FORK_RPC set; skipped otherwise.
+contract LaunchForkTest is LaunchTest {
+    function setUp() public override {
+        string memory rpc = vm.envOr("XLAYER_FORK_RPC", string(""));
+        if (bytes(rpc).length == 0) vm.skip(true);
+        vm.createSelectFork(rpc);
+        super.setUp();
+    }
+
+    function _manager() internal override returns (IPoolManager) {
+        address live = 0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32;
+        assertGt(live.code.length, 0);
+        return IPoolManager(live);
+    }
+}
