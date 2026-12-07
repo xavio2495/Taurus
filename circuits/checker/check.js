@@ -80,6 +80,18 @@ export function check(bytes) {
       else if (bps(t[first]) !== hit.bps) feeVaries ??= { state: s, x: first, y: x };
     }
   }
+  // the youngest age and smallest volume at which any swap opens a new phase
+  const opens = {};
+  for (const s of states) {
+    const t = tables.get(s);
+    for (let x = 0; x < N; x++) {
+      const next = t[x] >> 4;
+      if (!(t[x] & 8) || next === s) continue;
+      const f = fields(x), o = (opens[next] ??= { age: f.age, volume: f.volume });
+      o.age = Math.min(o.age, f.age);
+      o.volume = Math.min(o.volume, f.volume);
+    }
+  }
   let feeRises = null;
   for (const s of states) {
     const t = tables.get(s);
@@ -91,7 +103,7 @@ export function check(bytes) {
   }
   return {
     cases: states.length * N, states, latches: nLatch, nand: els.length - nLatch,
-    reach, sellBlocked, deniedBuy, maxBuy, maxSell, feeRises, feeVaries,
+    reach, opens: Object.values(opens), sellBlocked, deniedBuy, maxBuy, maxSell, feeRises, feeVaries,
     freeBuyBucket: deniedBuy ? fields(deniedBuy.x).amount - 1 : 63, // every buy in this bucket or below is allowed in every state
     stateReadsTrade: (stateCone(els) & 0x7f) !== 0,
   };

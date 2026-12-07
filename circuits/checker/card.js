@@ -12,6 +12,16 @@ export function describe({ state, x }) {
   return `${f.isSell ? "sell" : "buy"} of ${size} (state ${state}, input 0x${x.toString(16)}: amount bucket ${f.amount}, age bucket ${f.age}, volume bucket ${f.volume})`;
 }
 
+// what a bucket's lower edge means: buckets double
+const wait = (bucket) => { const s = 2 ** (bucket - 1); return s < 120 ? `${s} seconds` : `${Math.round(s / 60)} minutes`; };
+function phases(opens) {
+  const hasty = opens.some((o) => o.age === 0);
+  const each = [...opens].sort((a, b) => a.age - b.age || a.volume - b.volume)
+    .map((o) => [o.age && `at least ${wait(o.age)}`, o.volume && `${share(o.volume - 1)} traded`].filter(Boolean).join(" and ") || "no wait at all");
+  return { ok: !hasty, text: hasty ? "A phase can open without any waiting, so trading volume alone can hurry the rule."
+    : `The rule's phases are reached only after ${each.join("; then ")}.` };
+}
+
 export function card(r) {
   const lines = [];
   const add = (ok, text, counterexample) => lines.push({ ok, text, counterexample });
@@ -26,9 +36,12 @@ export function card(r) {
   add(!r.feeVaries, r.feeVaries ? "The fee depends on trade size or direction." : "The fee is the same for every trade size, buying or selling.",
     r.feeVaries && `${describe({ state: r.feeVaries.state, x: r.feeVaries.x })} vs ${describe({ state: r.feeVaries.state, x: r.feeVaries.y })}`);
   add(r.freeBuyBucket >= 0, r.freeBuyBucket < 0 ? "Even the smallest buy can be blocked."
-    : r.freeBuyBucket >= 63 ? "Buys are never blocked." : `Any buy under ${share(r.freeBuyBucket)} is always allowed.`);
+    : r.freeBuyBucket >= 63 ? "Buys are never blocked." : `A buy under ${share(r.freeBuyBucket)} in a single swap is never blocked.`);
   add(!r.stateReadsTrade, r.stateReadsTrade ? "A trade's size or direction can change the rule's phase directly."
     : "The rule's phase is wired only to age and pool volume.");
+  if (r.opens.length) add(phases(r.opens).ok, phases(r.opens).text);
+  // a contract fact, not a circuit one: readers of a launch from chain confirm the hook is wired for it
+  add(true, "Only the launch contract can add liquidity to this pool.");
   return lines;
 }
 
@@ -36,7 +49,7 @@ const CLAIMS = {
   AlwaysSell: () => "You can always sell.",
   MaxFee: feeBound,
   FeeNeverRises: () => NEVER_RISES,
-  FreeBuy: (p) => `Any buy under ${share(p)} is always allowed.`,
+  FreeBuy: (p) => `A buy under ${share(p)} in a single swap is never blocked.`,
 };
 
 // a bond as read from chain; amounts are in the currency's smallest unit

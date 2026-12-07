@@ -14,7 +14,7 @@ function chainWith(bytes, { hash, processorImpl = 0, nIn = 18 } = {}) {
   const hexed = Buffer.from(bytes).toString("hex");
   const answers = {
     "0x5930d3ce": word(1) + word(0) + word(2) + word(0) + word(1) + sha + word(3), // getLaunch
-    "0xce1b1d43": word(0xaaaa), "0x7f5a7c7b": word(0xbbbb), "0xdc4c90d3": word(0xcccc), // processor, hook, poolManager
+    "0xce1b1d43": word(0xaaaa), "0x7f5a7c7b": word(0x2844), "0xdc4c90d3": word(0xcccc), // processor, hook, poolManager
     "0x3fc4be56": word(32) + word(bytes.length) + hexed.padEnd(Math.ceil(hexed.length / 64) * 64, "0"), // netlist
     "0x166823eb": word(32) + word(0), // claimsOf: none
     "0x084d60f1": word(nIn) + word(4) + word(3) + word(102), // circuitInfo

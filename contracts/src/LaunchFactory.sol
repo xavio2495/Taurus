@@ -21,6 +21,8 @@ import {OpeningAuction, IClearingVerifier} from "./OpeningAuction.sol";
 import {ICircuits} from "./interfaces/ICircuits.sol";
 import {ILaunchFactory} from "./interfaces/ILaunchFactory.sol";
 
+/// Accepted limit: if the quote token's issuer pauses it or blacklists this contract or an auction, seed() cannot
+/// move the proceeds, and there is no recovery path.
 /// Creates the token and its pool and keeps the liquidity: nothing here can remove or move a position.
 /// Rules must be circuits of one pinned TapeOut processor, so the netlist a buyer checks is what runs.
 contract LaunchFactory is ILaunchFactory {
@@ -72,7 +74,7 @@ contract LaunchFactory is ILaunchFactory {
         }
         hook = new RuleHook{salt: hookSalt}(poolManager_, processor_, protocol, protocolShareBps);
         uint160 flags = uint160(address(hook)) & 0x3fff;
-        require(flags == (1 << 13 | 1 << 6 | 1 << 2), "hook address");
+        require(flags == (1 << 13 | 1 << 11 | 1 << 6 | 1 << 2), "hook address");
     }
 
     receive() external payable {}

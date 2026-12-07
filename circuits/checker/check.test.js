@@ -15,6 +15,7 @@ test("honest rule: every line proved", () => {
   assert.equal(r.maxSell.bps, 300);
   assert.ok(card(r).some((l) => l.text === "The rule charges at most 3%, plus up to 0.1% if Uniswap turns on its protocol fee."));
   assert.equal(r.freeBuyBucket, 33);
+  assert.ok(card(r).some((l) => l.text === "The rule's phases are reached only after at least 64 seconds and 0.781% of supply traded; then at least 9 minutes and 6.25% of supply traded; then at least 68 minutes and 25% of supply traded."), render(r));
 });
 
 test("trap rule: red, with the trapping input", () => {
@@ -22,7 +23,7 @@ test("trap rule: red, with the trapping input", () => {
   assert.equal(r.maxSell.bps, 9000);
   const f = fields(r.feeRises.later.x);
   assert.ok(f.isSell && f.amount >= 31 && r.feeRises.later.bps === 9000);
-  assert.equal(card(r).filter((l) => !l.ok).length, 3);
+  assert.equal(card(r).filter((l) => !l.ok).length, 4); // size-dependent 90% fee, rising, and hasty phases
 });
 
 test("a rule that blocks sells is caught", () => {

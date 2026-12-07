@@ -42,7 +42,7 @@ contract DeployLaunch is Script {
         address at = vm.computeCreateAddress(sender, vm.getNonce(sender));
         bytes32 codeHash = keccak256(abi.encodePacked(type(RuleHook).creationCode, hookArgs));
         uint256 salt;
-        while (uint160(vm.computeCreate2Address(bytes32(salt), codeHash, at)) & 0x3fff != (1 << 13 | 1 << 6 | 1 << 2)) salt++;
+        while (uint160(vm.computeCreate2Address(bytes32(salt), codeHash, at)) & 0x3fff != (1 << 13 | 1 << 11 | 1 << 6 | 1 << 2)) salt++;
         return bytes32(salt);
     }
 }

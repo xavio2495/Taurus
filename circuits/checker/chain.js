@@ -71,6 +71,9 @@ export async function fetchRule(rpc, factory, id) {
   const launch = (await call(factory, "0x5930d3ce" + word(id))).match(/.{64}/g);
   const circuitId = BigInt("0x" + launch[4]);
   const processor = address(await call(factory, "0xce1b1d43")); // processor()
+  // permission bits are part of a v4 hook's address: this one is asked before anyone adds liquidity
+  const hook = BigInt("0x" + (await call(factory, "0x7f5a7c7b"))); // hook()
+  if ((hook & 0x3fffn) !== 0x2844n) throw new Error("this factory's hook does not restrict who adds liquidity");
   // the same bytes wire up differently under another input count, so the declared shape has to be the schema's
   const [nIn, nOut, nState, gates] = (await call(processor, "0x084d60f1" + word(circuitId))).match(/.{64}/g).map((w) => Number(BigInt("0x" + w)));
   if (nIn !== N_IN || nOut !== N_OUT || nState > 8 || gates > 4096) {

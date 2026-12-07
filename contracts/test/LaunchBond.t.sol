@@ -109,10 +109,10 @@ contract LaunchBondTest is LaunchSetup {
         uint16[4] memory param = [uint16(0), 300, 0, 33];
         uint8[4] memory states = [0, 1, 3, 7];
         uint8 state = states[phase % 4];
-        // sells at age buckets 7, 10 and 13 open the phases
-        bonds.reach(honest, 0, 1 | (7 << 7));
-        bonds.reach(honest, 1, 1 | (10 << 7));
-        bonds.reach(honest, 3, 1 | (13 << 7));
+        // a phase opens at its age and volume buckets: (7, 34), (10, 37), (13, 39)
+        bonds.reach(honest, 0, 1 | (7 << 7) | (34 << 12));
+        bonds.reach(honest, 1, 1 | (10 << 7) | (37 << 12));
+        bonds.reach(honest, 3, 1 | (13 << 7) | (39 << 12));
         uint256 id = _post(0, LaunchBond.Kind(kind), param[kind]);
         _commit(id, state, x, y);
         vm.expectRevert(LaunchBond.NotACounterexample.selector);

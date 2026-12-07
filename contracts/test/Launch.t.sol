@@ -9,7 +9,8 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {PoolId} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
-import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {SwapParams, ModifyLiquidityParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {PoolModifyLiquidityTest} from "@uniswap/v4-core/src/test/PoolModifyLiquidityTest.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {CustomRevert} from "@uniswap/v4-core/src/libraries/CustomRevert.sol";
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
@@ -42,6 +43,7 @@ contract LaunchSetup is Test {
     int24 constant START = 138_180; // about a million tokens per coin
     address constant LAUNCHER = address(0x1a);
     address constant PROTOCOL = address(0x9e);
+    uint256 constant VALID0 = 1 << 140;
     address constant LOW = address(0x1001);
     address constant HIGH = address(0xFFfFfFffFFfffFFfFFfFFFFFffFFFffffFfFFFfF);
     bytes32 constant PROVER_KEY = bytes32(uint256(0x9707e5));
@@ -94,7 +96,7 @@ contract LaunchSetup is Test {
         );
         for (uint256 salt = 0;; salt++) {
             address a = vm.computeCreate2Address(bytes32(salt), codeHash, at);
-            if (uint160(a) & 0x3fff == (1 << 13 | 1 << 6 | 1 << 2)) return bytes32(salt);
+            if (uint160(a) & 0x3fff == (1 << 13 | 1 << 11 | 1 << 6 | 1 << 2)) return bytes32(salt);
         }
         revert();
     }
@@ -170,7 +172,7 @@ contract LaunchTest is LaunchSetup {
         assertEq(token.balanceOf(address(this)), SUPPLY / 200);
         uint256 paid = coinBefore - address(this).balance;
         uint256 owedCoin = hook.owed(LAUNCHER, key.currency0) + hook.owed(PROTOCOL, key.currency0);
-        assertApproxEqAbs(owedCoin, paid * 300 / 10_300, 2); // 3% on the pool's price
+        assertApproxEqAbs(owedCoin, paid * 300 / 10_000, 2); // 3% of everything paid
         assertEq(hook.owed(PROTOCOL, key.currency0), owedCoin * 2000 / 10_000);
 
         // exact input sell: 3% of the coin out
@@ -230,7 +232,7 @@ contract LaunchTest is LaunchSetup {
         _swap(key, false, 0.0001 ether);
         uint256 spent = tokens - token.balanceOf(address(this));
         tokenFee = _owed(key.currency1) - tokenFee;
-        assertApproxEqAbs(tokenFee, (spent - tokenFee) * 300 / 10_000, 2);
+        assertApproxEqAbs(tokenFee, spent * 300 / 10_000, 2);
         // the hook holds claims for exactly what it owes
         assertEq(manager.balanceOf(address(hook), key.currency0.toId()), _owed(key.currency0));
         assertEq(manager.balanceOf(address(hook), key.currency1.toId()), _owed(key.currency1));
@@ -242,11 +244,15 @@ contract LaunchTest is LaunchSetup {
 
     function test_phasesOpenWithAgeAndStick() public {
         (, PoolKey memory key) = _launch(honest);
-        vm.warp(block.timestamp + 64);
-        _swap(key, true, int256(SUPPLY / 100));
-        (,,,,, uint8 state,) = hook.pools(key.toId());
-        assertEq(state, 1);
         vm.warp(block.timestamp + 4096);
+        _swap(key, true, int256(SUPPLY / 200)); // old enough, but nothing has traded yet
+        (,,,,, uint8 state,) = hook.pools(key.toId());
+        assertEq(state, 0);
+        // round trips reach volume, and with age already there every phase opens
+        for (uint256 i = 0; i < 40; i++) {
+            _swap(key, true, int256(SUPPLY / 200));
+            _swap(key, false, -int256(SUPPLY / 200));
+        }
         _swap(key, true, int256(SUPPLY / 25)); // 4%: above every cap, allowed in the last phase
         (,,,,, state,) = hook.pools(key.toId());
         assertEq(state, 7);
@@ -266,6 +272,36 @@ contract LaunchTest is LaunchSetup {
         uint256 got = address(this).balance - before;
         uint256 fee = (hook.owed(LAUNCHER, key.currency0) - owedBefore) * 10_000 / 8000;
         assertApproxEqAbs(fee, got * 9, 100);
+    }
+
+    /// asking for an exact amount out must not get a cheaper rate: the trap tier takes 90% either way
+    function test_exactOutputSellPaysTheSameRate() public {
+        (LaunchToken token, PoolKey memory key) = _launch(trap);
+        vm.warp(block.timestamp + 512);
+        _swap(key, true, int256(SUPPLY * 3 / 100));
+        uint256 had = token.balanceOf(address(this));
+        uint256 owedBefore = hook.owed(LAUNCHER, key.currency1);
+        _swap(key, false, 1.5 ether);
+        uint256 spent = had - token.balanceOf(address(this));
+        uint256 fee = (hook.owed(LAUNCHER, key.currency1) - owedBefore) * 10_000 / 8000;
+        assertApproxEqRel(fee, spent * 9 / 10, 1e12);
+    }
+
+    function test_nobodyElseAddsLiquidity() public {
+        (LaunchToken token, PoolKey memory key) = _launch(honest);
+        _swap(key, true, int256(SUPPLY / 200));
+        PoolModifyLiquidityTest lp = new PoolModifyLiquidityTest(manager);
+        token.approve(address(lp), type(uint256).max);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(hook),
+                IHooks.beforeAddLiquidity.selector,
+                abi.encodeWithSelector(RuleHook.NotFactory.selector),
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+        lp.modifyLiquidity{value: 1 ether}(key, ModifyLiquidityParams(-600, 600, 1e18, 0), "");
     }
 
     function test_onlyFactoryOpensPoolsAndOnlyManagerCallsHook() public {
@@ -341,7 +377,7 @@ contract LaunchTest is LaunchSetup {
             vm.warp(t + 100);
             uint256[2] memory z;
             uint256[2][2] memory zz;
-            OpeningAuction(payable(au)).settle(z, zz, z, 150 | (uint256(200) << 12));
+            OpeningAuction(payable(au)).settle(z, zz, z, 150 | (uint256(200) << 12) | VALID0);
             factory.seed(id);
             assertLt(q.balanceOf(address(factory)), 1e6);
             assertLt(LaunchToken(token).balanceOf(address(factory)), 1e15);
@@ -436,21 +472,31 @@ contract LaunchTest is LaunchSetup {
         }
     }
 
-    /// one bid with the largest deposit a bid can make
-    function _bidSettleSeed(uint256 id, OpeningAuction au, LaunchToken q, uint256 tick, uint256 result) internal {
+    /// Two bids with the largest deposit a bid can make. path % 3: 0 = a winner and an invalid bid that forfeits,
+    /// 1 = nobody valid, 2 = nobody settles.
+    function _bidSettleSeed(uint256 id, OpeningAuction au, LaunchToken q, uint256 tick, uint8 path) internal {
         uint256 deposit = ((1 << 20) - 1) * tick;
-        q.approve(address(au), deposit);
+        q.approve(address(au), 2 * deposit);
         au.commit(1, deposit);
-        vm.warp(block.timestamp + 100);
+        au.commit(2, deposit);
         uint256[2] memory z;
         uint256[2][2] memory zz;
-        au.settle(z, zz, z, result);
+        if (path % 3 == 2) {
+            vm.warp(au.getConfig().voidAt);
+        } else {
+            uint256 lots = au.getConfig().supplyLots;
+            uint256 won = (path & 8 == 0 ? 4095 : 1) | ((lots > 255 ? 255 : lots) << 12) | VALID0;
+            vm.warp(au.getConfig().commitEnd);
+            au.settle(z, zz, z, path % 3 == 0 ? won : 0);
+        }
         factory.seed(id);
+        // everything owed to bidders is still there
+        au.claim(0);
+        au.claim(1);
     }
 
     /// whatever launchWithAuction accepts must be seedable, at the reserve and at the highest price
-    function testFuzz_acceptedAuctionsAlwaysSeed(uint8 lotBits, uint8 tickBits, uint8 supplyBits, bool top, bool tokenFirst)
-        public
+    function testFuzz_acceptedAuctionsAlwaysSeed(uint8 lotBits, uint8 tickBits, uint8 supplyBits, uint8 path) public
     {
         uint256 lot = 1 << bound(lotBits, 0, 120);
         uint256 tick = 1 << bound(tickBits, 0, 100);
@@ -458,11 +504,11 @@ contract LaunchTest is LaunchSetup {
         uint256 lots = supply / 2 / lot;
         vm.assume(lots > 0);
         if (lots > 4095) lots = 4095;
-        LaunchToken q = _quote(tokenFirst ? HIGH : LOW, type(uint256).max);
+        LaunchToken q = _quote(path & 4 == 0 ? HIGH : LOW, type(uint256).max);
         try factory.launchWithAuction("A", "A", supply, honest, address(q), _params(lot, tick, lots, 1)) returns (
             uint256 id, address, address au
         ) {
-            _bidSettleSeed(id, OpeningAuction(payable(au)), q, tick, (top ? 4095 : 1) | ((lots > 255 ? 255 : lots) << 12));
+            _bidSettleSeed(id, OpeningAuction(payable(au)), q, tick, path);
         } catch (bytes memory err) {
             assertEq(bytes4(err), LaunchFactory.BadPrice.selector);
         }
@@ -488,7 +534,7 @@ contract LaunchTest is LaunchSetup {
         vm.warp(block.timestamp + 100);
         uint256[2] memory z;
         uint256[2][2] memory zz;
-        auction.settle(z, zz, z, 150 | (uint256(200) << 12)); // 200 lots at 150 ticks
+        auction.settle(z, zz, z, 150 | (uint256(200) << 12) | VALID0); // 200 lots at 150 ticks
         uint256 held = address(manager).balance;
         factory.seed(0);
 
