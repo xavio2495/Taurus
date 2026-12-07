@@ -18,7 +18,7 @@ const bondAbi = parseAbi([
 ]);
 const bondContract = LAUNCH.LaunchBond as Address;
 const NATIVE = /^0x0{40}$/;
-const red = "text-red-700 dark:text-red-400";
+const red = "text-warn";
 
 type Result = ReturnType<typeof check>;
 type Found = NonNullable<ReturnType<typeof counterexample>>;
@@ -137,7 +137,7 @@ export function Bonds({ launchId, circuitId, r }: { launchId: bigint; circuitId:
             const open = !b.closed && b.end > now;
             const found = open ? counterexample(r, b.kind, b.param) : null;
             return (
-              <li key={b.id} className="rounded-lg border border-foreground/20 p-3">
+              <li key={b.id} className="card">
                 <p>
                   <strong>{b.money}</strong> on “{SENTENCES[b.kind](b.param)}”
                 </p>
@@ -153,7 +153,7 @@ export function Bonds({ launchId, circuitId, r }: { launchId: bigint; circuitId:
                       The checker found an input that breaks this claim. If you refute it, you receive half; half is burned.
                     </p>
                     <button
-                      className="mt-2 rounded border border-foreground/40 px-4 py-2 font-medium disabled:opacity-50"
+                      className="btn mt-2"
                       disabled={busy}
                       onClick={() => run(b.id, found)}
                     >

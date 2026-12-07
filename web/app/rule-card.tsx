@@ -47,15 +47,15 @@ export function RuleCard({ title, hex, circuit }: { title: string; hex: string; 
   }, [hex, circuit]);
 
   return (
-    <article className="rounded-lg border border-foreground/20 p-4" aria-live="polite">
+    <article className="card" aria-live="polite">
       <h3 className="font-semibold">{title}</h3>
       {!result ? (
         <p className="mt-2">Reading the netlist and checking every input in your browser…</p>
       ) : "error" in result ? (
-        <p className="mt-2 text-red-700 dark:text-red-400">Not checked: {result.error}</p>
+        <p className="mt-2 text-warn">Not checked: {result.error}</p>
       ) : (
         <>
-          <p className={`mt-2 text-sm ${result.source === "differs" ? "text-red-700 dark:text-red-400" : ""}`}>
+          <p className={`mt-2 text-sm ${result.source === "differs" ? "text-warn" : ""}`}>
             {SOURCES[result.source]} Circuit #{circuit}.
           </p>
           <Lines r={result.r} sha={result.sha} ms={result.ms} />
@@ -70,7 +70,7 @@ export function Lines({ r, sha, ms }: { r: ReturnType<typeof check>; sha: string
     <>
       <ul className="mt-3 space-y-2">
         {card(r).map((l) => (
-          <li key={l.text} className={l.ok ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400"}>
+          <li key={l.text} className={l.ok ? "text-proved" : "text-warn"}>
             <strong>{l.ok ? "Proved" : "Warning"}:</strong> {l.text}
             {l.counterexample && <span className="block break-words font-mono text-sm">e.g. {l.counterexample}</span>}
           </li>

@@ -1,23 +1,138 @@
 @import "tailwindcss";
 
+/* Colour is meaning: green and crimson belong to the checker's results only, gold to the brand and testnet. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --background: #f5f6fb;
+  --surface: #ffffff;
+  --foreground: #151a45;
+  --muted: #5a5f85;
+  --line: #dcdeee;
+  --primary: #3641d6;
+  --on-primary: #ffffff;
+  --gold: #e7a71b;
+  --on-gold: #2b1d00;
+  --proved: #0b6e59;
+  --proved-wash: #e0f3ee;
+  --warn: #b4233f;
+  --warn-wash: #fce6ea;
+  --gold-wash: #fcefd0;
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #101332;
+    --surface: #191d45;
+    --foreground: #eceeff;
+    --muted: #a9aed4;
+    --line: #30366a;
+    --primary: #98a0ff;
+    --on-primary: #101332;
+    --gold: #f2bd45;
+    --on-gold: #2b1d00;
+    --proved: #56d3b0;
+    --proved-wash: #0f3b3c;
+    --warn: #ff8497;
+    --warn-wash: #47203f;
+    --gold-wash: #43361f;
+    color-scheme: dark;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-gold: var(--gold);
+  --color-proved: var(--proved);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-display: var(--font-heading), system-ui, sans-serif;
+  /* type scale, ratio 1.25 from 16px */
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5625rem;
+  --text-2xl: 1.9375rem;
+  --text-3xl: 2.4375rem;
+}
+
+@layer base {
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
+}
+
+@layer components {
+  .page { width: 100%; max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  .narrow { max-width: 46rem; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 2.75rem; padding: 0.5rem 1.1rem; border-radius: 0.625rem;
+    border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--primary); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+
+  .field {
+    display: block; width: 100%; margin-top: 0.25rem; min-height: 2.75rem; padding: 0.5rem 0.75rem;
+    border-radius: 0.625rem; border: 1px solid var(--line); background: var(--surface);
+  }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; }
+  .tile { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 0.875rem; padding: 0.875rem; }
+  a.tile:hover { border-color: var(--primary); }
+
+  /* The hallmark: the one shape that is not a rounded rectangle, kept for what the checker found. */
+  .stamp {
+    display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.8rem;
+    font-size: var(--text-sm); font-weight: 700; line-height: 1.4;
+    clip-path: polygon(0.5rem 0, calc(100% - 0.5rem) 0, 100% 50%, calc(100% - 0.5rem) 100%, 0.5rem 100%, 0 50%);
+  }
+  .stamp-proved { background: var(--proved-wash); color: var(--proved); }
+  .stamp-warn { background: var(--warn-wash); color: var(--warn); }
+  .stamp-live { background: var(--gold-wash); color: var(--foreground); }
+  .stamp-quiet { background: var(--line); color: var(--muted); }
+
+  .table { width: 100%; text-align: left; font-size: var(--text-sm); font-variant-numeric: tabular-nums; border-collapse: collapse; }
+  .table th { font-weight: 600; color: var(--muted); padding: 0.4rem 0.5rem 0.4rem 0; }
+  .table td { border-top: 1px solid var(--line); padding: 0.5rem 0.5rem 0.5rem 0; }
+
+  .toasts {
+    position: fixed; z-index: 50; bottom: 1rem; right: 1rem; left: 1rem; display: flex; flex-direction: column;
+    align-items: flex-end; gap: 0.5rem; pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto; width: min(24rem, 100%); background: var(--surface); border: 1px solid var(--line);
+    border-left: 4px solid var(--gold); border-radius: 0.625rem; padding: 0.75rem 1rem; box-shadow: 0 8px 28px rgb(10 12 40 / 0.18);
+  }
+  .toast-ok { border-left-color: var(--proved); }
+  .toast-failed { border-left-color: var(--warn); }
+
+  .modal {
+    margin: auto; width: min(28rem, calc(100% - 2rem)); padding: 1.5rem; border-radius: 1rem;
+    border: 1px solid var(--line); background: var(--surface); color: var(--foreground);
+  }
+  .modal::backdrop { background: rgb(8 10 32 / 0.6); }
 }

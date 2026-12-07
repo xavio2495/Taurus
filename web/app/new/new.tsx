@@ -39,9 +39,9 @@ const REFUSALS: Record<string, string> = {
   BadConfig: "The auction refused these settings.",
 };
 
-const input = "mt-1 block w-full rounded border border-foreground/30 bg-background px-3 py-2";
-const button = "rounded border border-foreground/40 px-4 py-2 font-medium disabled:opacity-50";
-const red = "text-red-700 dark:text-red-400";
+const input = "field";
+const button = "btn";
+const red = "text-warn";
 
 const AUCTION_FIELDS: [name: keyof AuctionForm, label: string, value: string][] = [
   ["lots", "Lots for sale (1 to 4095)", "1000"],
@@ -248,7 +248,7 @@ export function NewLaunch({ honest }: { honest: string }) {
         ))}
       </section>
 
-      <button className={button} disabled={busy || !rule || !!done}>Launch on testnet</button>
+      <button className="btn btn-primary" disabled={busy || !rule || !!done}>Launch on testnet</button>
       {status && <p role="status" className="break-words">{status}</p>}
       {error && <p role="alert" className={`break-words ${red}`}>{error}</p>}
       {done && (

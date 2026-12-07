@@ -23,9 +23,9 @@ const stateViewAbi = parseAbi(["function getSlot0(bytes32) view returns (uint160
 const hookAbi = parseAbi([
   "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
 ]);
-const input = "mt-1 block w-full rounded border border-foreground/30 bg-background px-3 py-2";
-const button = "rounded border border-foreground/40 px-4 py-2 font-medium disabled:opacity-50";
-const red = "text-red-700 dark:text-red-400";
+const input = "field";
+const button = "btn";
+const red = "text-warn";
 
 type Info = {
   token: Address; quote: Address; auction: Address; poolId: `0x${string}`; launcher: Address;
