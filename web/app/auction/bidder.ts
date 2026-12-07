@@ -1,0 +1,153 @@
+// The bidder side of OpeningAuction, free of React so a script can drive it too.
+import { parseAbi, type Account, type Address, type PublicClient, type WalletClient } from "viem";
+import { poseidon4 } from "poseidon-lite";
+
+export const auctionAbi = parseAbi([
+  "struct Config { address token; address currency; address seller; address verifier; bytes32 proverKey; uint256 lot; uint256 tick; uint256 supplyLots; uint256 reservePrice; uint256 minDepositTicks; uint256 forfeitBps; uint256 commitEnd; uint256 proveEnd; uint256 revealEnd; uint256 voidAt; }",
+  "function getConfig() view returns (Config)",
+  "function bidCount() view returns (uint256)",
+  "function bids(uint256) view returns (address bidder, uint32 depositTicks, bool revealed, bool claimed, uint256 commitment)",
+  "function settled() view returns (bool)",
+  "function clearingPrice() view returns (uint256)",
+  "function allocation(uint256) view returns (uint256)",
+  "function commit(uint256 commitment, uint256 amount) payable",
+  "function reveal(uint256 i, uint256 price, uint256 qty, uint256 salt)",
+  "function claim(uint256 i)",
+  "error WrongPhase()",
+  "error Full()",
+  "error BadDeposit()",
+  "error BadCommitment()",
+  "error BadOpening()",
+  "error NotFunded()",
+  "error Done()",
+  "error TransferFailed()",
+]);
+
+export const erc20Abi = parseAbi([
+  "function symbol() view returns (string)",
+  "function decimals() view returns (uint8)",
+  "function allowance(address, address) view returns (uint256)",
+  "function approve(address, uint256) returns (bool)",
+]);
+
+export const NATIVE = "0x0000000000000000000000000000000000000000";
+export const MAX_PRICE_TICKS = 4095;
+export const MAX_QTY_LOTS = 255;
+export const MAX_DEPOSIT_TICKS = 2 ** 20 - 1;
+
+/** What a bid hides. price is in ticks per lot, qty in lots; salt is a decimal string. */
+export type Opening = { price: number; qty: number; salt: string; bidder: Address };
+
+export type Clients = { client: PublicClient; wallet: WalletClient; account: Account | Address };
+
+export const commitmentOf = (o: Opening) => poseidon4([BigInt(o.price), BigInt(o.qty), BigInt(o.salt), BigInt(o.bidder)]);
+
+export function newOpening(bidder: Address, price: number, qty: number): Opening {
+  if (!Number.isInteger(price) || price < 1 || price > MAX_PRICE_TICKS) throw new Error(`price must be 1 to ${MAX_PRICE_TICKS} ticks`);
+  if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_LOTS) throw new Error(`quantity must be 1 to ${MAX_QTY_LOTS} lots`);
+  // 248 random bits, below the proof system's field size
+  const bytes = crypto.getRandomValues(new Uint8Array(31));
+  const salt = BigInt("0x" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""));
+  return { price, qty, salt: salt.toString(), bidder };
+}
+
+// openings live in the browser: losing one means the bid cannot be revealed and forfeits part of its deposit
+export const storageKey = (chainId: number, auction: Address) => `taurus:openings:${chainId}:${auction.toLowerCase()}`;
+
+export function loadOpenings(store: Storage, key: string): Opening[] {
+  return JSON.parse(store.getItem(key) ?? "[]");
+}
+
+export function saveOpening(store: Storage, key: string, opening: Opening) {
+  const all = loadOpenings(store, key);
+  if (!all.some((o) => commitmentOf(o) === commitmentOf(opening))) store.setItem(key, JSON.stringify([...all, opening]));
+}
+
+/**
+ * Seam for sealed delivery: seal the opening to the auction's pinned X25519 key and send it over TapeSend,
+ * so the prover can settle without anything becoming public. Not available yet, so it reports false and
+ * the bidder has to reveal in the fallback window.
+ */
+export async function deliverToProver(proverKey: `0x${string}`, opening: Opening): Promise<boolean> {
+  void proverKey;
+  void opening;
+  return false;
+}
+
+async function send({ client, wallet, account }: Clients, call: object) {
+  // simulate first so a revert shows its reason and costs nothing
+  const { request } = await client.simulateContract({ account, ...call } as Parameters<PublicClient["simulateContract"]>[0]);
+  const hash = await wallet.writeContract(request as Parameters<WalletClient["writeContract"]>[0]);
+  const receipt = await client.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw new Error(`transaction failed: ${hash}`);
+  return hash;
+}
+
+/** Stores the opening first, then commits it with `amount` (currency units) as the public deposit. */
+export async function commitBid(
+  c: Clients,
+  auction: Address,
+  opening: Opening,
+  amount: bigint,
+  store: Storage,
+  key: string,
+) {
+  const config = await c.client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" });
+  if (amount % config.tick !== BigInt(0)) throw new Error("deposit must be a whole number of ticks");
+  if (amount / config.tick < BigInt(opening.price * opening.qty))
+    throw new Error("deposit is below price × quantity: the bid would count as unfunded and win nothing");
+  saveOpening(store, key, opening);
+  if (config.currency !== NATIVE) {
+    const owner = typeof c.account === "string" ? c.account : c.account.address;
+    const allowed = await c.client.readContract({ address: config.currency, abi: erc20Abi, functionName: "allowance", args: [owner, auction] });
+    if (allowed < amount) await send(c, { address: config.currency, abi: erc20Abi, functionName: "approve", args: [auction, amount] });
+  }
+  return send(c, {
+    address: auction,
+    abi: auctionAbi,
+    functionName: "commit",
+    args: [commitmentOf(opening), amount],
+    value: config.currency === NATIVE ? amount : BigInt(0),
+  });
+}
+
+export const revealBid = (c: Clients, auction: Address, index: number, o: Opening) =>
+  send(c, { address: auction, abi: auctionAbi, functionName: "reveal", args: [BigInt(index), BigInt(o.price), BigInt(o.qty), BigInt(o.salt)] });
+
+export const claimBid = (c: Clients, auction: Address, index: number) =>
+  send(c, { address: auction, abi: auctionAbi, functionName: "claim", args: [BigInt(index)] });
+
+export async function readAuction(client: PublicClient, auction: Address) {
+  const read = <T>(functionName: string, args: unknown[] = []) =>
+    client.readContract({ address: auction, abi: auctionAbi, functionName, args } as Parameters<PublicClient["readContract"]>[0]) as Promise<T>;
+  const [config, count, settled, price, block] = await Promise.all([
+    client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" }),
+    read<bigint>("bidCount"),
+    read<boolean>("settled"),
+    read<bigint>("clearingPrice"),
+    client.getBlock(),
+  ]);
+  const bids = await Promise.all(
+    Array.from({ length: Number(count) }, async (_, index) => {
+      const [bid, allocation] = await Promise.all([
+        read<readonly [Address, number, boolean, boolean, bigint]>("bids", [BigInt(index)]),
+        read<bigint>("allocation", [BigInt(index)]),
+      ]);
+      const [bidder, depositTicks, revealed, claimed, commitment] = bid;
+      return { index, bidder, depositTicks, revealed, claimed, commitment, allocation };
+    }),
+  );
+  // the chain's clock, not the browser's
+  return { config, bids, settled, price, now: block.timestamp };
+}
+
+export type AuctionState = Awaited<ReturnType<typeof readAuction>>;
+
+export function phaseOf({ config, settled, now }: AuctionState) {
+  if (settled) return "settled";
+  if (now < config.commitEnd) return "commit";
+  if (now < config.proveEnd) return "proving";
+  if (now < config.revealEnd) return "reveal";
+  if (now < config.voidAt) return "open-settlement";
+  return "void";
+}
