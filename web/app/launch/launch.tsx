@@ -170,23 +170,37 @@ function Trade({ info, warnings }: { info: Info; warnings: number }) {
       const pay = buy ? info.quote : info.token;
       const value = pay === NATIVE ? amount : BigInt(0);
 
+      let approved = false;
       if (pay !== NATIVE) {
         const allowed = await client.readContract({ address: pay, abi: tokenAbi, functionName: "allowance", args: [from, router] });
         if (allowed < amount) {
           // exact amount, never unlimited
           const hash = await wallet.writeContract({ address: pay, abi: tokenAbi, functionName: "approve", args: [router, amount] });
           await client.waitForTransactionReceipt({ hash });
+          approved = true;
         }
       }
 
       const call = { address: router, abi: routerAbi, functionName: "swap", args, value, account: from } as const;
-      const { result, request } = await client.simulateContract(call);
+      // The public RPC's nodes can be a few seconds apart: right after an approval one may not see it yet.
+      const simulate = async (tries: number): Promise<[bigint, bigint]> => {
+        try {
+          const { result } = await client.simulateContract(call);
+          return [result, await client.estimateContractGas(call)];
+        } catch (e) {
+          if (tries <= 1 || ruleDenied(e)) throw e;
+          await new Promise((done) => setTimeout(done, 2000));
+          return simulate(tries - 1);
+        }
+      };
+      const [result, gas] = await simulate(approved ? 8 : 1);
       const d = deltas(result);
       const [paid, got] = zeroForOne ? [-d.amount0, d.amount1] : [-d.amount1, d.amount0];
       const outcome = `${formatUnits(got, get.decimals)} ${get.symbol} for ${formatUnits(paid, spend.decimals)} ${spend.symbol}, after the rule's fee`;
       if (!send) return setNote(`Right now you would get ${outcome}.`);
 
-      const hash = await wallet.writeContract(request);
+      // the gas is passed on so the wallet does not estimate again on a node that is behind
+      const hash = await wallet.writeContract({ ...call, account: wallet.account, gas: (gas * BigInt(12)) / BigInt(10) });
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`The swap failed: ${hash}`);
       setNote(`Done, about ${outcome}. Transaction ${hash}`);
