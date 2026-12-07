@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   bytesToHex, formatUnits, hexToBytes, keccak256, parseAbi, parseEther, parseUnits, toBytes,
   type Address, type Hex,
@@ -85,18 +85,25 @@ export function NewLaunch() {
   const [preset, setPreset] = useState<number | null>(PRESETS[0].circuitId); // null = an uploaded rule
   const [image, setImage] = useState<{ bytes: Uint8Array<ArrayBuffer>; url: string }>();
 
+  // a slower, earlier choice must never replace a later one: the rule launched is the one on screen
+  const latest = useRef(0);
   async function pick(bytes: () => Promise<Uint8Array<ArrayBuffer>>) {
+    const turn = ++latest.current;
+    const current = () => turn === latest.current;
     setRule(undefined);
     setExisting(undefined);
     setRuleError("");
     try {
       const checked = await inspect(await bytes());
+      if (!current()) return;
       setRule(checked);
-      setExisting(await findCircuit(checked).catch(() => undefined));
+      const found = await findCircuit(checked).catch(() => undefined);
+      if (current()) setExisting(found);
     } catch (e) {
-      setRuleError(`Refused: ${(e as Error).message.split("\n")[0]}`);
+      if (current()) setRuleError(`Refused: ${(e as Error).message.split("\n")[0]}`);
     }
   }
+
   // a preset's card is checked on the bytes the processor holds, like everything else
   function choose(circuitId: number) {
     setPreset(circuitId);

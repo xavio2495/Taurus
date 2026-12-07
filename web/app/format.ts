@@ -1,13 +1,25 @@
-/** A price or an amount: three significant digits when small, compact when large. */
+const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
+
+/** 0.0000009982 as 0.0₆9982: the small digit counts the zeros after the point. */
+function tiny(n: number) {
+  const [digits, exponent] = Math.abs(n).toExponential(3).split("e");
+  const zeros = String(-Number(exponent) - 1).replace(/\d/g, (d) => SUBSCRIPT[+d]);
+  return `${n < 0 ? "-" : ""}0.0${zeros}${digits.replace(".", "").replace(/0+$/, "")}`;
+}
+
+/** A price or an amount: compact when large, with counted zeros when tiny. */
 export const amount = (n: number) =>
   !Number.isFinite(n) ? "—"
   : n === 0 ? "0"
+  : Math.abs(n) < 0.0001 ? tiny(n)
   : Math.abs(n) >= 1000 ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(n)
   : Math.abs(n) >= 1 ? n.toFixed(2)
   : new Intl.NumberFormat("en-US", { maximumSignificantDigits: 4 }).format(n);
 
-export const percent = (fraction: number) =>
-  Math.abs(fraction) <= 5e-5 ? "0.00%" : `${fraction > 0 ? "+" : ""}${(fraction * 100).toFixed(Math.abs(fraction) < 0.1 ? 2 : 1)}%`;
+export const percent = (fraction: number | null) =>
+  // -100% means the earlier price could not be read
+  fraction === null || !(fraction > -0.9999) ? "—"
+  : Math.abs(fraction) <= 5e-5 ? "0.00%" : `${fraction > 0 ? "+" : ""}${(fraction * 100).toFixed(Math.abs(fraction) < 0.1 ? 2 : 1)}%`;
 
 /** "3m", "5h", "2d" */
 export function span(seconds: number) {

@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   formatUnits, parseAbi, parseUnits,
   type Address,
@@ -108,6 +108,7 @@ export function Launch() {
                         Circuit #{rule.circuit}, read from the testnet processor; its bytes match the factory&apos;s record.
                       </p>
                       <Lines r={rule.r} sha={rule.sha} />
+                      <RuleState poolId={info.poolId} />
                     </details>
                   ) : (
                     !error && <p className="mt-2">Reading the netlist and checking every input in your browser…</p>
@@ -126,6 +127,16 @@ export function Launch() {
       )}
     </>
   );
+}
+
+// the latch bits the rule has reached in this pool
+function RuleState({ poolId }: { poolId: `0x${string}` }) {
+  const [state, setState] = useState<number>();
+  useEffect(() => {
+    if (BigInt(poolId) === BigInt(0)) return;
+    client.readContract({ address: hook, abi: hookAbi, functionName: "pools", args: [poolId] }).then((p) => setState(p[5]), () => {});
+  }, [poolId]);
+  return state === undefined ? null : <p className="mt-1 text-xs text-muted-foreground">Rule state in this pool now: {state}.</p>;
 }
 
 // what around this launch could still change, which the rule check says nothing about
@@ -155,21 +166,10 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
   const [buy, setBuy] = useState(true);
   const [text, setText] = useState("");
   const [account, setAccount] = useState<Address>();
-  const [phase, setPhase] = useState<number>();
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const open = BigInt(info.poolId) !== BigInt(0);
-
-  const refresh = useCallback(async () => {
-    if (!open) return;
-    const pool = await client.readContract({ address: hook, abi: hookAbi, functionName: "pools", args: [info.poolId] });
-    setPhase(pool[5]);
-  }, [open, info.poolId]);
-  useEffect(() => {
-    const timer = setTimeout(() => refresh().catch(() => {}));
-    return () => clearTimeout(timer);
-  }, [refresh]);
 
   if (!open) return <p className="border p-4">The pool is not open yet: this token starts with a sealed auction.</p>;
 
@@ -220,7 +220,6 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`The swap failed: ${hash}`);
       setNote(`Done, about ${outcome}. Transaction ${hash}`);
-      await refresh();
     } catch (e) {
       setError(
         ruleDenied(e)
@@ -235,7 +234,6 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
   return (
     <form className="space-y-3 border p-4" onSubmit={(e) => { e.preventDefault(); run(true); }}>
       <h2 className="text-lg font-semibold">Trade</h2>
-      {phase !== undefined && <p className="text-sm">Rule state now: {phase}.</p>}
       {warned.length > 0 && (
         <div role="alert" className={`font-medium ${red}`}>
           <p>This rule has {warned.length} warning{warned.length > 1 ? "s" : ""}. Read before you trade:</p>

@@ -36,7 +36,9 @@ export function Market({ id, info, metadata, children }: {
       fetchMarket(RPC, { factory, stateView: ADDRESSES.StateView }, Number(id)).then(
         (m) => {
           if (!alive) return;
-          setMarket(m as Figures);
+          const figures = m as Figures;
+          if (figures.open && !(figures.change24h > -0.9999)) figures.change24h = NaN; // unknown, not a crash
+          setMarket(figures);
           setNow(Date.now() / 1000);
         },
         () => {},
@@ -72,7 +74,7 @@ export function Market({ id, info, metadata, children }: {
             </div>
             <div>
               <dt className="text-sm text-muted-foreground">Price</dt>
-              <dd className="text-xl font-semibold">{amount(market.price)}</dd>
+              <dd className="text-xl font-semibold">{amount(market.price)} {info.quoteSymbol}</dd>
             </div>
             <div>
               <dt className="text-sm text-muted-foreground">{market.sinceOpen ? "Since open" : "24h"}</dt>

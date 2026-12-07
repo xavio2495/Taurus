@@ -47,6 +47,7 @@ async function market(id: number): Promise<Market> {
   const saved = JSON.parse(localStorage.getItem(key) ?? "null") as { market: Market; at: number } | null;
   if (saved && Date.now() - saved.at < 60_000) return saved.market;
   const fresh = (await fetchMarket(RPC, { factory, stateView: ADDRESSES.StateView }, id)) as Market;
+  if (fresh.open && !(fresh.change24h > -0.9999)) fresh.change24h = NaN; // unknown, not a crash
   localStorage.setItem(key, JSON.stringify({ market: fresh, at: Date.now() }));
   return fresh;
 }
