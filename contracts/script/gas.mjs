@@ -4,6 +4,7 @@
 // Launch, buy and sell rows are receipts of a testnet journey (JOURNEY=path to its broadcast file).
 // Auction rows are execution gas from the contract tests on a testnet fork, and need
 // `npm run build && npm run fixtures` in zk/ first.
+// Bond rows are receipts of a testnet bond journey (BOND_JOURNEY=path to its broadcast file).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -59,6 +60,23 @@ for (const [contract, fn, action] of [
   // settle is also called once expecting a revert, so take the successful (largest) call
   rows.push({ action, gas: fn === "settle" ? stats.max : stats.median, source: "test on a testnet fork" });
 }
+
+const bond = read(process.env.BOND_JOURNEY ?? "broadcast/BondJourney.s.sol/1952/run-latest.json");
+const paid = new Map(bond.receipts.map((r) => [r.transactionHash, Number(r.gasUsed)]));
+for (const [fn, action] of [
+  ["post", "bond a claim on the card"],
+  ["commit", "commit a refutation"],
+  ["refute", "refute a false claim (rule run twice)"],
+]) {
+  const tx = bond.transactions.find((t) => t.function?.startsWith(`${fn}(`));
+  assert(tx && paid.get(tx.hash), `bond journey has no receipt for: ${action}`);
+  rows.push({ action, gas: paid.get(tx.hash), tx: tx.hash });
+}
+
+// one run of the honest rule, which every swap through the hook pays for
+const step = execFileSync("cast", ["estimate", "--rpc-url", RPC, addresses.Processor,
+  "step(uint256,bytes,bytes)", String(addresses.honestCircuitId), "0x00", "0x000000"]);
+rows.push({ action: "run the honest rule once (step, 102 NAND)", gas: Number(step), source: "estimate on testnet, whole call" });
 
 writeFileSync(new URL("deployments/gas-1952.json", root), `${JSON.stringify({ chainId: 1952, rows }, null, 2)}\n`);
 console.table(rows.map(({ action, gas }) => ({ action, gas })));

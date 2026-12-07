@@ -91,6 +91,26 @@
       "action": "claim",
       "gas": 52109,
       "source": "test on a testnet fork"
+    },
+    {
+      "action": "bond a claim on the card",
+      "gas": 163347,
+      "tx": "0xf0acd18d92e7ddacedb3700253eccf30b59f482859949a845f40a10c6dff813f"
+    },
+    {
+      "action": "commit a refutation",
+      "gas": 44146,
+      "tx": "0x8fca2b649a5f9a2fea330f3375698cc5cb61ae62a6341ee64538172329bfa2c8"
+    },
+    {
+      "action": "refute a false claim (rule run twice)",
+      "gas": 256303,
+      "tx": "0xc678b3862cf98fa5e0ed24d34cf3de111e97b44fba3ece7f9c63b27a8d618357"
+    },
+    {
+      "action": "run the honest rule once (step, 102 NAND)",
+      "gas": 102560,
+      "source": "estimate on testnet, whole call"
     }
   ]
 }
