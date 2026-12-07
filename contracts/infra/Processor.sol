@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {SSTORE2} from "solmate/src/utils/SSTORE2.sol";
+
 /// Testnet stand-in for a TapeOut processor, written from the public netlist spec (TAP-02):
 /// same selectors, netlist bytes, bit packing and eval/step results.
 /// No transistors, fee or circuit NFT.
@@ -21,6 +23,8 @@ contract Processor {
     mapping(uint256 => Circuit) private circuits;
     uint256 public nextId; // last assigned id; ids start at 1
 
+    mapping(address => address[]) private staged;
+
     event TapedOut(uint256 indexed id, address indexed author);
 
     function tapeout(bytes calldata net, uint32 nIn, uint32 nOut) external returns (uint256 id) {
@@ -33,9 +37,26 @@ contract Processor {
         Circuit storage c = circuits[id];
         (c.nIn, c.nOut, c.nState, c.gates, c.size) = (nIn, nOut, uint32(latches), uint32(records), uint32(net.length));
         for (uint256 p; p < net.length; p += CHUNK) {
-            c.chunks.push(_store(net[p:p + CHUNK > net.length ? net.length : p + CHUNK]));
+            c.chunks.push(SSTORE2.write(net[p:p + CHUNK > net.length ? net.length : p + CHUNK]));
         }
         emit TapedOut(id, msg.sender);
+    }
+
+    // Not part of the spec: nodes cap a transaction at 128 KB, so a larger netlist is sent in
+    // parts and then taped out from them.
+    function stage(bytes calldata part) external {
+        require(part.length <= CHUNK, "part too large");
+        staged[msg.sender].push(SSTORE2.write(part));
+    }
+
+    function tapeoutStaged(uint32 nIn, uint32 nOut) external returns (uint256 id) {
+        address[] storage parts = staged[msg.sender];
+        bytes memory net;
+        for (uint256 i; i < parts.length; i++) {
+            net = bytes.concat(net, SSTORE2.read(parts[i]));
+        }
+        delete staged[msg.sender];
+        return this.tapeout(net, nIn, nOut);
     }
 
     function circuitInfo(uint256 id) external view returns (uint32, uint32, uint32, uint32) {
@@ -90,15 +111,6 @@ contract Processor {
             records++;
         }
         require(maxD < 2 + nIn + records, "LATCH d out of range");
-    }
-
-    // SSTORE2: the chunk becomes the code of a new contract, behind a STOP byte so it cannot run
-    function _store(bytes calldata data) private returns (address at) {
-        bytes memory init = abi.encodePacked(hex"600b5981380380925939f300", data);
-        assembly {
-            at := create(0, add(init, 32), mload(init))
-        }
-        require(at != address(0), "store failed");
     }
 
     function _load(Circuit storage c) private view returns (bytes memory net) {

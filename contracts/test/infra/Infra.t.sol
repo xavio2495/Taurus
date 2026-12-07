@@ -25,6 +25,16 @@ contract InfraTest is Test {
         assertEq(p.eval(1, hex"01"), hex"00");
     }
 
+    function test_stagedTapeout() public {
+        Processor p = new Processor();
+        p.stage(hex"000000");
+        p.stage(hex"02000002");
+        assertEq(p.tapeoutStaged(1, 1), 1);
+        assertEq(p.netlist(1), hex"00000002000002");
+        vm.expectRevert(bytes("too few signals for outputs"));
+        p.tapeoutStaged(1, 1); // the parts were consumed
+    }
+
     function test_relayHub() public {
         RelayHub hub = new RelayHub();
         bytes32 to = bytes32((uint256(1952) << 160) | 0xbeef);
