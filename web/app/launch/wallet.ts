@@ -1,21 +1,60 @@
 import { createWalletClient, custom, defineChain, type Abi, type Address, type EIP1193Provider } from "viem";
-import { RPC, client } from "../chain";
+import { client } from "../chain";
 import { CHAIN_ID } from "../deployments";
+import { toast } from "sonner";
+
+const EXPLORER_TX = "https://web3.okx.com/explorer/x-layer-testnet/tx/";
 
 const chain = defineChain({
   id: CHAIN_ID,
-  name: "Testnet",
+  name: "X Layer testnet",
   nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 },
-  rpcUrls: { default: { http: [RPC] } },
+  rpcUrls: { default: { http: ["https://testrpc.xlayer.tech"] } },
+  blockExplorers: { default: { name: "OKX Explorer", url: "https://web3.okx.com/explorer/x-layer-testnet" } },
 });
 
+export const provider = () => (window as unknown as { ethereum?: EIP1193Provider }).ethereum;
+
+// what a toast calls each transaction
+const LABELS: Record<string, string> = {
+  approve: "Approve", swap: "Trade", tapeout: "Tape out the rule", launch: "Create token", launchWithAuction: "Create token",
+  post: "Post bond", reach: "Step to rule state", commit: "Commit", refute: "Refute", set: "Save token details",
+};
+
+/** The connected wallet, on testnet (added to the wallet if it does not know it). Its writes show toasts. */
 export async function connect() {
-  const eth = (window as unknown as { ethereum?: EIP1193Provider }).ethereum;
+  const eth = provider();
   if (!eth) throw new Error("No wallet found in this browser.");
   const anyWallet = createWalletClient({ chain, transport: custom(eth) });
   const [account] = await anyWallet.requestAddresses();
-  if ((await anyWallet.getChainId()) !== CHAIN_ID) await anyWallet.switchChain({ id: CHAIN_ID });
-  return createWalletClient({ account, chain, transport: custom(eth) });
+  if ((await anyWallet.getChainId()) !== CHAIN_ID) {
+    // 4902: the wallet has never heard of this chain
+    await anyWallet.switchChain({ id: CHAIN_ID }).catch(async (e) => {
+      if (!/4902|unrecognized|not been added/i.test(`${e.code} ${e.message}`)) throw e;
+      await anyWallet.addChain({ chain });
+      await anyWallet.switchChain({ id: CHAIN_ID });
+    });
+  }
+  const wallet = createWalletClient({ account, chain, transport: custom(eth) });
+  const write = wallet.writeContract;
+  const writeContract = (async (args: Parameters<typeof write>[0]) => {
+    const label = LABELS[args.functionName] ?? args.functionName;
+    const id = toast.loading(`${label}: confirm in your wallet`);
+    const link = (hash: string) => ({ label: "Explorer", onClick: () => window.open(EXPLORER_TX + hash, "_blank", "noopener") });
+    try {
+      const hash = await write(args);
+      toast.loading(`${label}: pending`, { id, action: link(hash) });
+      client.waitForTransactionReceipt({ hash }).then(
+        (r) => (r.status === "success" ? toast.success : toast.error)(`${label}: ${r.status === "success" ? "confirmed" : "failed"}`, { id, action: link(hash), duration: 8000 }),
+        () => toast.error(`${label}: no answer from the node`, { id, action: link(hash) }),
+      );
+      return hash;
+    } catch (e) {
+      toast.error(`${label}: ${(e as Error).message.split("\n")[0]}`, { id, duration: 8000 });
+      throw e;
+    }
+  }) as typeof write;
+  return { ...wallet, writeContract };
 }
 
 // The public RPC's nodes can be a few seconds apart: right after a transaction one may not see it yet.

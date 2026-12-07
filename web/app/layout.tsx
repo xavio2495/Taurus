@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Noto_Sans } from "next/font/google";
 import { Header } from "./brand";
 import "./globals.css";
+import { Toaster } from "@/components/ui/sonner";
 
 const sans = Noto_Sans({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <Header />
         {children}
+        <Toaster />
       </body>
     </html>
   );

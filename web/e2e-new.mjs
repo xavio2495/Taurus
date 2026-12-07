@@ -34,6 +34,14 @@ try {
   };
   const count = await read(LaunchFactory, "count");
 
+  // the header's wallet button shows the account and its balance once connected, and opens the faucet link
+  await page.goto(url);
+  const wallet = page.getByRole("button", { name: /0x0000…a11e/i });
+  await appears(wallet);
+  await wallet.click();
+  await appears(page.getByRole("link", { name: "Get testnet OKB" }));
+  await page.getByRole("button", { name: "Close" }).click();
+
   await page.goto(`${url}/new`);
   await appears(page.getByText(`Already taped out as circuit #${honestCircuitId}`));
   await page.getByLabel("Name").fill("Site Pool");
@@ -44,6 +52,12 @@ try {
   assert.equal(pool.circuitId, BigInt(honestCircuitId), "the existing circuit is reused");
   assert.notEqual(pool.poolId, `0x${"0".repeat(64)}`, "pool open");
   assert.equal((await read(LaunchBond, "claimsOf", [count])).length, 1, "one bond");
+  await appears(page.locator('[data-sonner-toast][data-type="success"]'));
+
+  await page.getByRole("link", { name: /Open launch/ }).click();
+  await page.getByLabel(/Amount to spend/).fill("0.0001", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Buy", exact: true }).click();
+  await appears(page.getByRole("status").filter({ hasText: /^Done/ }), 90_000);
 
   await page.goto(`${url}/new`);
   await page.locator("input[type=file]").setInputFiles({ name: "bad.bin", mimeType: "application/octet-stream", buffer: Buffer.from([2, 0, 0]) });

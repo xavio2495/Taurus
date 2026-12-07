@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { WalletButton } from "./wallet/button";
 
 /** A NAND gate with horns: the rule circuit is the bull. */
 export function Mark({ size = 28 }: { size?: number }) {
@@ -27,6 +28,7 @@ export function Header() {
             Create<span className="max-sm:sr-only"> a token</span>
           </span>
         </Link>
+        <WalletButton />
       </nav>
     </header>
   );
