@@ -14,8 +14,9 @@ const BATCH = 10;
 const DAY = 86_400;
 const KEY = `taurus:tape:${ADDRESSES.PoolManager}`;
 
-type Tape = { clock?: Clock; swaps: Swap[]; complete: boolean };
-let tape: Tape = { swaps: [], complete: false };
+/** `covered` is how many seconds back from now the swaps are complete for. */
+type Tape = { clock?: Clock; swaps: Swap[]; complete: boolean; covered: number };
+let tape: Tape = { swaps: [], complete: false, covered: 0 };
 const listeners = new Set<() => void>();
 let running = false;
 
@@ -71,7 +72,8 @@ async function update() {
     state.swaps = state.swaps.filter((s) => s.block >= bottom).sort((a, b) => a.block - b.block);
     state.lo = Math.max(state.lo, bottom);
     localStorage.setItem(KEY, JSON.stringify(state));
-    publish({ clock, swaps: state.swaps, complete: state.lo <= bottom && state.hi >= top });
+    const complete = state.lo <= bottom && state.hi >= top;
+    publish({ clock, swaps: state.swaps, complete, covered: complete ? DAY : state.hi >= top ? (top - state.lo) * clock.blockSeconds : 0 });
   };
   keep();
 
@@ -111,6 +113,6 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
-const empty: Tape = { swaps: [], complete: false };
+const empty: Tape = { swaps: [], complete: false, covered: 0 };
 
 export const useTape = () => useSyncExternalStore(subscribe, () => tape, () => empty);

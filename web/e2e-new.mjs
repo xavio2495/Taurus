@@ -87,6 +87,18 @@ try {
   assert.ok(heights.length >= 2 && heights.every((y) => Math.abs(y - 100) < 3), `level line, got ${heights}`);
   await page.screenshot({ path: `${SHOTS}/token.png`, fullPage: true });
 
+  // the table's quick buy only types the amount in: the figure and the signature still take two clicks
+  await page.goto(url);
+  await page.getByRole("button", { name: "table" }).click();
+  const row = page.getByRole("row", { name: /Site Pool/ });
+  await appears(row.getByRole("link", { name: /Quick buy 0\.01 OKB/ }));
+  await page.screenshot({ path: `${SHOTS}/table.png`, fullPage: true });
+  await row.getByRole("link", { name: /Quick buy/ }).click();
+  await appears(page.getByRole("button", { name: "Buy", exact: true }));
+  assert.equal(await page.getByLabel(/Amount to spend/).inputValue(), "0.01");
+  assert.equal(await page.getByRole("button", { name: /Confirm/ }).count(), 0, "nothing is quoted or signed by itself");
+  await page.goto(url);
+  await page.getByRole("button", { name: "grid" }).click();
   await page.goto(`${url}/new`);
   await page.getByText("Advanced").click();
   await page.getByLabel(/Your own rule/).setInputFiles({ name: "bad.bin", mimeType: "application/octet-stream", buffer: Buffer.from([2, 0, 0]) });

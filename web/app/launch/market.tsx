@@ -57,7 +57,7 @@ export function Market({ id, info, metadata, children }: {
   return (
     <>
       <header className="flex flex-wrap items-start gap-4">
-        <TokenImage src={metadata?.image} symbol={info.symbol} className="size-20" />
+        <TokenImage src={metadata?.image} token={info.token} symbol={info.symbol} className="size-20" />
         {/* basis 0: the text stays beside the picture however long it gets */}
         <div className="min-w-0 flex-1 basis-0">
           <h1 className="text-2xl font-bold break-words">

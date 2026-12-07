@@ -188,7 +188,8 @@ type Quote = { order: string; sqrtPrice: bigint; paid: bigint; got: bigint };
 
 function Trade({ info, warned }: { info: Info; warned: string[] }) {
   const [buy, setBuy] = useState(true);
-  const [text, setText] = useState("");
+  // a quick-buy link carries the amount; it is only typed in, the quote and the signature still need clicks
+  const [text, setText] = useState(() => new URLSearchParams(window.location.search).get("buy")?.match(/^\d*\.?\d+$/)?.[0] ?? "");
   const [account, setAccount] = useState<Address>();
   const [quoted, setQuoted] = useState<Quote>();
   const [note, setNote] = useState("");
