@@ -1,16 +1,7 @@
 // Proofs for the contract tests (contracts/test/generated/auction.json). Needs `npm run build` first.
 import { mkdirSync, writeFileSync } from "node:fs";
-import * as snarkjs from "snarkjs";
-import { N, witnessInput, commitment } from "./auction.js";
-
-const out = new URL("./out/", import.meta.url).pathname;
-
-export async function prove(auction) {
-  const { proof, publicSignals } = await snarkjs.groth16.fullProve(
-    witnessInput(auction), `${out}auction_js/auction.wasm`, `${out}auction.zkey`);
-  const [a, b, c, p] = JSON.parse(`[${await snarkjs.groth16.exportSolidityCallData(proof, publicSignals)}]`);
-  return { a, b, c, result: p[0] };
-}
+import { N, commitment } from "./auction.js";
+import { prove } from "./prove.js";
 
 const reserve = 100, supply = 550;
 // 16 bids; deposits are in ticks. Bid 0 is one tick short, bids 3-5 tie at the margin.
