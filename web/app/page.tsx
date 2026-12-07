@@ -1,5 +1,5 @@
 import { build } from "../../circuits/rules/rules.js";
-import { CONTRACTS } from "./deployments";
+import { CONTRACTS, EXPLORER } from "./deployments";
 import { RuleCard } from "./rule-card";
 
 const section = "mt-10";
@@ -46,7 +46,15 @@ export default function Home() {
               <dt className="font-medium">
                 {name} <span className="font-normal opacity-70">({role})</span>
               </dt>
-              <dd className="break-all font-mono text-sm">{address ?? "not deployed"}</dd>
+              <dd className="break-all font-mono text-sm">
+                {address ? (
+                  <a className="underline" href={EXPLORER + address.split(" ")[0]} target="_blank" rel="noopener noreferrer">
+                    {address}
+                  </a>
+                ) : (
+                  "not deployed"
+                )}
+              </dd>
             </div>
           ))}
         </dl>

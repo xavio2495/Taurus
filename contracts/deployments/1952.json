@@ -1,0 +1,14 @@
+{
+  "Permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+  "PoolManager": "0x14691Bb158d6673A4f625ECb831A8091Ee43F2af",
+  "PoolSwapTest": "0xEdDba77ECE0438576728753CAf77d34748A41E2c",
+  "PositionManager": "0xAC6cd8e30AA7bA6CA1A2e2E7F28201fA7Ca8D96A",
+  "Processor": "0x6d6780Ce7a4a2E8d6bd9D5d5f911F4d429C303ec",
+  "RelayHub": "0xf71bC3398FD37f7Bf43cc3f7f7Ccb0fBD2265913",
+  "StateView": "0x9D244926160Bcbb9f9a2fe8eD633ab5BbB4bD069",
+  "TestUSDT0": "0x4C8224eE82dB7Cf386520F2e88C8845f7F9713A4",
+  "clearingCircuitId": 3,
+  "fundingCircuitId": 4,
+  "honestCircuitId": 1,
+  "trapCircuitId": 2
+}
