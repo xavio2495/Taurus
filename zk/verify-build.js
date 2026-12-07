@@ -46,14 +46,16 @@ const zkey = await asset("auction.zkey", process.env.ZKEY ?? `${dir}auction.zkey
 const ptau = await powersOfTau(process.env.PTAU ?? `${dir}pot16.ptau`);
 // the log lines name the phase 2 contributions and the beacon recorded in the key
 const log = { debug() {}, info: (m) => /contribution|Beacon|^\s*[0-9a-f]{8} /i.test(m) && console.log(m), warn: console.warn, error: console.error };
-if (!(await snarkjs.zKey.verifyFromR1cs(`${dir}auction.r1cs`, ptau, zkey, log))) {
+// read into memory: given paths, snarkjs leaves file handles open and Node warns about it
+const [r1cs, tau, key] = [`${dir}auction.r1cs`, ptau, zkey].map((f) => new Uint8Array(readFileSync(f)));
+if (!(await snarkjs.zKey.verifyFromR1cs(r1cs, tau, key, log))) {
   console.log("NO MATCH: the proving key was not made for the circuit these netlists give");
   process.exit(1);
 }
 console.log("proving key matches the circuit");
 
 const template = readFileSync(new URL("./node_modules/snarkjs/templates/verifier_groth16.sol.ejs", import.meta.url), "utf8");
-const source = (await snarkjs.zKey.exportSolidityVerifier(zkey, { groth16: template })).replace("contract Groth16Verifier", "contract ClearingVerifier");
+const source = (await snarkjs.zKey.exportSolidityVerifier(key, { groth16: template })).replace("contract Groth16Verifier", "contract ClearingVerifier");
 // the settings in contracts/foundry.toml
 const output = JSON.parse(solc.compile(JSON.stringify({
   language: "Solidity",
