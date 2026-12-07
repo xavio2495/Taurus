@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { build } from "../../../circuits/rules/rules.js";
 import { NewLaunch } from "./new";
 
-export const metadata: Metadata = { title: "Launch a token · Taurus (Testnet)" };
+export const metadata: Metadata = { title: "Create a token · Taurus (Testnet)" };
 
 export default function Page() {
   return (
@@ -13,8 +12,8 @@ export default function Page() {
           All tokens
         </Link>
       </p>
-      <h1 className="mt-4 text-3xl font-semibold">Launch a token</h1>
-      <NewLaunch honest={build(false).bytes.toString("hex")} />
+      <h1 className="mt-4 text-3xl font-semibold">Create a token</h1>
+      <NewLaunch />
     </main>
   );
 }

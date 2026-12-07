@@ -74,11 +74,12 @@ async function tradeRun(page, open) {
 async function launchRun(page) {
   const start = await client.getBalance({ address: account.address });
   await page.goto(`${SITE}/new`);
-  await page.getByText(/Already taped out as circuit/).waitFor({ timeout: 90_000 });
+  await page.getByText("All lines proved").waitFor({ timeout: 90_000 });
   await page.getByLabel("Name").fill("Taurus Site");
-  await page.getByLabel("Symbol").fill("TSITE");
+  await page.getByLabel("Ticker").fill("TSITE");
+  await page.getByText("Advanced").click();
   await page.getByLabel(/never rises/).fill("0.001");
-  await page.getByRole("button", { name: "Launch on testnet" }).click();
+  await page.getByRole("button", { name: "Create token on testnet" }).click();
   const status = page.getByRole("status").filter({ hasText: /^Launched #/ });
   await status.waitFor({ timeout: 180_000 });
   console.log(await status.textContent());

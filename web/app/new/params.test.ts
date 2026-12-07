@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { build } from "../../../circuits/rules/rules.js";
 import { check } from "../../../circuits/checker/check.js";
 import { counterexample, KINDS } from "../../../circuits/checker/refute.js";
-import { auctionParams, provedClaims, ruleBytes, startTick, type AuctionForm } from "./params.ts";
+import { auctionParams, checkDetails, provedClaims, ruleBytes, simpleAuction, startTick, type AuctionForm } from "./params.ts";
 
 test("hex files and raw files give the same bytes", () => {
   const bytes = new Uint8Array(build(false).bytes);
@@ -44,4 +44,17 @@ test("auction bounds", () => {
   ]) {
     assert.throws(() => auctionParams({ ...good, ...bad }, supply, 18, 1000), JSON.stringify(bad));
   }
+});
+
+test("the simple auction choices pass the full bounds", () => {
+  for (const [supply, price] of [["1000000000", "0.000001"], ["1000000", "0.0000000015"], ["21000000", "0.5"]]) {
+    const total = BigInt(supply) * BigInt(10) ** BigInt(18);
+    const p = auctionParams(simpleAuction({ percentForSale: "30", lowestPrice: price, biddingMinutes: "60" }, total, 18), total, 18, 1000);
+    assert.equal(p.reservePrice, BigInt(100));
+    assert.equal(p.supplyLots * p.lot, (total * BigInt(3)) / BigInt(10));
+  }
+  assert.throws(() => simpleAuction({ percentForSale: "100", lowestPrice: "1", biddingMinutes: "60" }, BigInt(10) ** BigInt(24), 18));
+  assert.throws(() => checkDetails("x".repeat(281), "", ""));
+  assert.throws(() => checkDetails("", "http://example.com", ""));
+  checkDetails("é".repeat(140), "https://example.com", "");
 });

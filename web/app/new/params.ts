@@ -1,5 +1,5 @@
 // What a launcher types, turned into contract arguments, with the factory's limits checked in plain words first.
-import { parseUnits } from "viem";
+import { formatUnits, parseUnits } from "viem";
 
 /** A rule file: hex text (with or without 0x) or the raw netlist bytes. */
 export function ruleBytes(file: Uint8Array): Uint8Array {
@@ -83,4 +83,57 @@ export function provedClaims(r: {
     claims.push({ kind: 3, param: r.freeBuyBucket, text });
   }
   return claims;
+}
+
+const unit = (decimals: number) => BigInt(10) ** BigInt(decimals);
+
+/**
+ * The create screen's three auction choices as the full settings. The supply for sale goes into 1,000 lots and
+ * the lowest price is 100 price steps, so bids can go up to about 40 times it.
+ */
+export function simpleAuction(
+  f: { percentForSale: string; lowestPrice: string; biddingMinutes: string },
+  supply: bigint,
+  quoteDecimals: number,
+): AuctionForm {
+  const percent = Number(f.percentForSale);
+  if (!(percent >= 1 && percent <= 90)) throw new Error("The share for sale must be from 1% to 90%: the rest seeds the pool.");
+  const lots = BigInt(1000);
+  const lot = (supply * BigInt(Math.round(percent * 100))) / BigInt(10_000) / lots;
+  const price = parseUnits(f.lowestPrice || "0", quoteDecimals); // per whole token
+  const tick = (price * lot) / unit(18) / BigInt(100);
+  if (tick <= BigInt(0)) throw new Error("The lowest price is too small for this supply.");
+  const reserve = formatUnits(tick * BigInt(100), quoteDecimals);
+  return {
+    lots: String(lots), lotSize: formatUnits(lot, 18), priceStep: formatUnits(tick, quoteDecimals), reserve,
+    minDeposit: reserve, forfeitPercent: "10", biddingMinutes: f.biddingMinutes, proofMinutes: "60", revealHours: "24", settleHours: "24",
+  };
+}
+
+const MAX_IMAGE = 16_384;
+
+/** Checks what the metadata contract will check, in bytes, before anything is sent. */
+export function checkDetails(description: string, website: string, x: string) {
+  const bytes = (s: string) => new TextEncoder().encode(s).length;
+  if (bytes(description) > 280) throw new Error("The description is too long: 280 bytes at most.");
+  for (const [what, url] of [["website", website], ["X link", x]]) {
+    if (url && (!url.startsWith("https://") || bytes(url) > 100)) throw new Error(`The ${what} must start with https:// and be 100 bytes at most.`);
+  }
+}
+
+/** Crops a picture square and shrinks it until it fits the contract's limit as WebP. Browser only. */
+export async function toWebp(file: File): Promise<Uint8Array<ArrayBuffer>> {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  for (const size of [256, 192, 128, 96, 64]) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    canvas.getContext("2d")!.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size);
+    for (const quality of [0.9, 0.75, 0.55]) {
+      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", quality));
+      if (blob?.type !== "image/webp") throw new Error("This browser cannot make WebP images.");
+      if (blob.size <= MAX_IMAGE) return new Uint8Array(await blob.arrayBuffer());
+    }
+  }
+  throw new Error("That picture could not be made small enough.");
 }

@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -13,9 +14,11 @@ import { check } from "../../../circuits/checker/check.js";
 import { N_IN, N_OUT } from "../../../circuits/rules/schema.js";
 import { client, processorAbi } from "../chain";
 import { ADDRESSES, LAUNCH } from "../deployments";
+import { Stamp } from "../stamp";
 import { Lines } from "../rule-card";
 import { connect, send } from "../launch/wallet";
-import { MAX_RECORDS, auctionParams, provedClaims, ruleBytes, startTick, type AuctionForm } from "./params";
+import { card } from "../../../circuits/checker/card.js";
+import { MAX_RECORDS, auctionParams, checkDetails, provedClaims, ruleBytes, simpleAuction, startTick, toWebp } from "./params";
 
 const factory = LAUNCH.LaunchFactory as Address;
 const processor = ADDRESSES.Processor as Address;
@@ -29,6 +32,8 @@ const launchAbi = parseAbi([
   "function launchWithAuction(string name, string symbol, uint256 supply, uint256 circuitId, address quote, AuctionParams params) returns (uint256, address, address)",
   "error BadSupply()", "error BadRule()", "error BadPrice()", "error BadSchedule()", "error BadQuote()", "error BadConfig()",
 ]);
+const metadataAbi = parseAbi(["function set(uint256 launchId, string description, bytes image, string website, string x)"]);
+const PRESETS = ADDRESSES.rulePresets;
 const postAbi = parseAbi(["function post(uint256 launchId, uint8 kind, uint16 param, address currency, uint256 amount) payable returns (uint256)"]);
 const LAUNCHED = keccak256(toBytes("Launched(uint256,address,address,address,uint256,bytes32)"));
 const TAPED = keccak256(toBytes("TapedOut(uint256,address)"));
@@ -43,19 +48,6 @@ const REFUSALS: Record<string, string> = {
 };
 
 const red = "text-warn";
-
-const AUCTION_FIELDS: [name: keyof AuctionForm, label: string, value: string][] = [
-  ["lots", "Lots for sale (1 to 4095)", "1000"],
-  ["lotSize", "Tokens per lot", "1000"],
-  ["priceStep", "Price step, per lot", "0.000001"],
-  ["reserve", "Reserve price, per lot", "0.00001"],
-  ["minDeposit", "Minimum deposit", "0.0001"],
-  ["forfeitPercent", "Share lost by an unrevealed bid, % (5 to 10)", "10"],
-  ["biddingMinutes", "Bidding lasts, minutes (at least 5)", "60"],
-  ["proofMinutes", "Time for the proof, minutes (10 to 1440)", "60"],
-  ["revealHours", "Reveal window if no proof, hours (at least 24)", "24"],
-  ["settleHours", "Then anyone can settle, hours (at least 24)", "24"],
-];
 
 type Checked = { bytes: Uint8Array<ArrayBuffer>; r: ReturnType<typeof check>; sha: string };
 
@@ -81,7 +73,7 @@ async function findCircuit(rule: Checked): Promise<bigint | null> {
   return null;
 }
 
-export function NewLaunch({ honest }: { honest: string }) {
+export function NewLaunch() {
   const [rule, setRule] = useState<Checked>();
   const [ruleError, setRuleError] = useState("");
   const [existing, setExisting] = useState<bigint | null>();
@@ -90,6 +82,8 @@ export function NewLaunch({ honest }: { honest: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ id: bigint }>();
+  const [preset, setPreset] = useState<number | null>(PRESETS[0].circuitId); // null = an uploaded rule
+  const [image, setImage] = useState<{ bytes: Uint8Array<ArrayBuffer>; url: string }>();
 
   async function pick(bytes: () => Promise<Uint8Array<ArrayBuffer>>) {
     setRule(undefined);
@@ -103,12 +97,32 @@ export function NewLaunch({ honest }: { honest: string }) {
       setRuleError(`Refused: ${(e as Error).message.split("\n")[0]}`);
     }
   }
-  const example = () => pick(async () => hexToBytes(`0x${honest}`) as Uint8Array<ArrayBuffer>);
+  // a preset's card is checked on the bytes the processor holds, like everything else
+  function choose(circuitId: number) {
+    setPreset(circuitId);
+    pick(async () =>
+      hexToBytes(
+        await client.readContract({ address: processor, abi: processorAbi, functionName: "netlist", args: [BigInt(circuitId)] }),
+      ) as Uint8Array<ArrayBuffer>,
+    );
+  }
   useEffect(() => {
-    const timer = setTimeout(example);
+    const timer = setTimeout(() => choose(PRESETS[0].circuitId));
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, with the example rule
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, with the first preset
   }, []);
+
+  async function picture(file: File | undefined) {
+    setError("");
+    if (!file) return setImage(undefined);
+    try {
+      const bytes = await toWebp(file);
+      setImage({ bytes, url: URL.createObjectURL(new Blob([bytes], { type: "image/webp" })) });
+    } catch (e) {
+      setImage(undefined);
+      setError((e as Error).message);
+    }
+  }
 
   async function submit(form: FormData) {
     if (!rule) return;
@@ -124,14 +138,20 @@ export function NewLaunch({ honest }: { honest: string }) {
         const amount = text(`bond${i}`);
         return amount && Number(amount) > 0 ? [{ ...c, amount: parseEther(amount) }] : [];
       });
+      const [description, website, x] = [text("description"), text("website"), text("x")];
       // every input is checked before the first transaction
+      checkDetails(description, website, x);
       const params = () =>
         auctionParams(
-          Object.fromEntries(AUCTION_FIELDS.map(([n]) => [n, text(n)])) as AuctionForm,
+          simpleAuction(
+            { percentForSale: text("percentForSale"), lowestPrice: text("lowestPrice"), biddingMinutes: text("biddingMinutes") },
+            supply, decimals,
+          ),
           supply, decimals, Math.floor(Date.now() / 1000),
         );
       if (withAuction) params();
-      const tick = withAuction ? 0 : startTick(Number(text("price")));
+      const cap = Number(text("startCap"));
+      const tick = withAuction ? 0 : startTick(Number(formatUnits(supply, 18)) / cap);
 
       const wallet = await connect();
       setStatus("Looking for the rule on the processor…");
@@ -156,6 +176,13 @@ export function NewLaunch({ honest }: { honest: string }) {
       const id = BigInt(log.topics[1] as Hex);
       setDone({ id });
 
+      if (description || website || x || image) {
+        setStatus("Saving the picture and description: confirm in your wallet…");
+        await send(wallet, {
+          address: LAUNCH.TokenMetadata as Address, abi: metadataAbi, functionName: "set",
+          args: [id, description, bytesToHex(image?.bytes ?? new Uint8Array()), website, x],
+        });
+      }
       for (const [i, b] of bonds.entries()) {
         setStatus(`Bond ${i + 1} of ${bonds.length}, ${formatUnits(b.amount, 18)} OKB: confirm in your wallet…`);
         await send(wallet, {
@@ -172,84 +199,129 @@ export function NewLaunch({ honest }: { honest: string }) {
     setBusy(false);
   }
 
-  return (
-    <form className="mt-6 space-y-8" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}>
-      <section className="space-y-3">
-        <h2 className="text-xl font-semibold">1. The trading rule</h2>
-        <Button type="button" size="lg" variant="outline" onClick={example}>Use the honest example</Button>
-        <label className="block">
-          Or upload netlist bytes (.hex or .bin)
-          <Input
-            type="file" accept=".hex,.bin"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) pick(async () => ruleBytes(new Uint8Array(await file.arrayBuffer())) as Uint8Array<ArrayBuffer>);
-            }}
-          />
-        </label>
-        <p className="text-sm">Rules are limited to {MAX_RECORDS.toLocaleString("en-US")} gates, so a rule always fits in one tape-out transaction.</p>
-        {ruleError && <p role="alert" className={`break-words ${red}`}>{ruleError}</p>}
-      </section>
+  const warnings = rule ? card(rule.r).filter((l) => !l.ok).length : undefined;
 
-      <section aria-live="polite">
-        <h2 className="text-xl font-semibold">2. What buyers will see</h2>
-        {!rule ? (
-          !ruleError && <p className="mt-2">Checking every input in your browser…</p>
-        ) : (
-          <>
-            <Lines r={rule.r} sha={rule.sha} />
+  return (
+    <form className="mt-6 space-y-5" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block">Name<Input name="name" required maxLength={40} /></label>
+        <label className="block">Ticker<Input name="symbol" required maxLength={11} /></label>
+      </div>
+      <div className="flex items-center gap-4">
+        {image && (
+          // eslint-disable-next-line @next/next/no-img-element -- a blob URL
+          <img src={image.url} alt="" className="size-16 border object-cover" />
+        )}
+        <label className="block grow">
+          Picture (optional, cropped square)
+          <Input type="file" accept="image/*" onChange={(e) => picture(e.target.files?.[0])} />
+        </label>
+      </div>
+      <label className="block">Description (optional)<Textarea name="description" maxLength={280} /></label>
+
+      <fieldset className="space-y-2">
+        <legend className="font-semibold">Trading rule</legend>
+        <NativeSelect
+          className="w-full" aria-label="Trading rule" value={preset ?? ""}
+          onChange={(e) => e.target.value && choose(Number(e.target.value))}
+        >
+          {PRESETS.map((p) => <option key={p.key} value={p.circuitId}>{p.name}</option>)}
+          {preset === null && <option value="">Your uploaded rule</option>}
+        </NativeSelect>
+        <p className="text-sm text-muted-foreground">{PRESETS.find((p) => p.circuitId === preset)?.description}</p>
+        <div aria-live="polite" className="border p-3">
+          {ruleError ? (
+            <p role="alert" className={`break-words ${red}`}>{ruleError}</p>
+          ) : !rule ? (
+            <p>Checking every input in your browser…</p>
+          ) : (
+            <details open={!!warnings}>
+              <summary className="flex cursor-pointer flex-wrap items-center gap-2">
+                <Stamp warnings={warnings} /> <span className="text-sm underline">See the card buyers will see</span>
+              </summary>
+              <Lines r={rule.r} sha={rule.sha} />
+            </details>
+          )}
+          {rule && preset === null && (
             <p className="mt-2 text-sm">
               {existing === undefined ? "Looking for it on the processor…"
-                : existing === null ? "Not on the processor yet: launching will tape it out first."
+                : existing === null ? "Not on the processor yet: creating will tape it out first."
                 : `Already taped out as circuit #${existing}; it will be reused.`}
             </p>
-          </>
-        )}
-      </section>
+          )}
+        </div>
+      </fieldset>
 
-      <section className="space-y-3">
-        <h2 className="text-xl font-semibold">3. The token</h2>
-        <label className="block">Name<Input name="name"  required maxLength={40} /></label>
-        <label className="block">Symbol<Input name="symbol"  required maxLength={11} /></label>
-        <label className="block">Total supply<Input name="supply"  inputMode="decimal" defaultValue="1000000000" required /></label>
-        <fieldset className="flex flex-wrap gap-4">
-          <legend className="mb-1">How it opens</legend>
-          <label><input type="radio" name="open" checked={!withAuction} onChange={() => setWithAuction(false)} /> Pool only</label>
-          <label><input type="radio" name="open" checked={withAuction} onChange={() => setWithAuction(true)} /> Sealed opening auction</label>
-        </fieldset>
-        <p className="text-sm">Pool-only launches are priced in OKB. An opening auction can also be priced in test USDT0.</p>
-        {!withAuction ? (
-          <label className="block">Starting price: tokens per 1 OKB<Input name="price"  inputMode="decimal" defaultValue="1000000" required /></label>
-        ) : (
-          <>
-            <label className="block">
-              Priced in
-              <NativeSelect name="quote" className="w-full">
-                <option value={NATIVE}>OKB</option>
-                <option value={ADDRESSES.TestUSDT0}>Test USDT0</option>
-              </NativeSelect>
-            </label>
-            {AUCTION_FIELDS.map(([name, label, value]) => (
-              <label key={name} className="block">{label}<Input name={name}  inputMode="decimal" defaultValue={value} required /></label>
-            ))}
-          </>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-xl font-semibold">4. Bonds (optional)</h2>
-        <p className="text-sm">
-          Put OKB behind a line the checker proved. Anyone who breaks it takes half and half is burned; otherwise you get it back after the window.
-        </p>
-        {rule && provedClaims(rule.r).map((c, i) => (
-          <label key={`${rule.sha}${c.kind}`} className="block">
-            “{c.text}” — OKB to bond
-            <Input name={`bond${i}`}  inputMode="decimal" placeholder="0" />
+      <label className="flex items-center gap-2">
+        <input type="checkbox" className="size-4 accent-primary" checked={withAuction} onChange={(e) => setWithAuction(e.target.checked)} />
+        Start with a sealed auction: everyone pays one price
+      </label>
+      {withAuction ? (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="block">Share of supply for sale, %<Input name="percentForSale" inputMode="decimal" defaultValue="30" required /></label>
+          <label className="block">Lowest price per token<Input name="lowestPrice" inputMode="decimal" defaultValue="0.000001" required /></label>
+          <label className="block">
+            Bidding lasts
+            <NativeSelect name="biddingMinutes" className="w-full" defaultValue="60">
+              <option value="10">10 minutes</option>
+              <option value="60">1 hour</option>
+              <option value="360">6 hours</option>
+              <option value="1440">1 day</option>
+            </NativeSelect>
           </label>
-        ))}
-      </section>
+        </div>
+      ) : (
+        <label className="block">
+          Starting market cap, OKB
+          <Input name="startCap" inputMode="decimal" defaultValue="1000" required />
+        </label>
+      )}
 
-      <Button type="submit" size="lg" disabled={busy || !rule || !!done}>Launch on testnet</Button>
+      <details className="border p-3">
+        <summary className="cursor-pointer font-semibold">Advanced</summary>
+        <div className="mt-3 space-y-4">
+          <label className="block">Total supply<Input name="supply" inputMode="decimal" defaultValue="1000000000" required /></label>
+          <label className="block">Website<Input name="website" placeholder="https://" /></label>
+          <label className="block">X link<Input name="x" placeholder="https://x.com/" /></label>
+          <label className="block">
+            Auction currency
+            <NativeSelect name="quote" className="w-full" disabled={!withAuction}>
+              <option value={NATIVE}>OKB</option>
+              <option value={ADDRESSES.TestUSDT0}>Test USDT0</option>
+            </NativeSelect>
+          </label>
+          <p className="text-sm text-muted-foreground">Pool-only launches are priced in OKB.</p>
+          <label className="block">
+            Your own rule: netlist bytes (.hex or .bin)
+            <Input
+              type="file" accept=".hex,.bin"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setPreset(null);
+                pick(async () => ruleBytes(new Uint8Array(await file.arrayBuffer())) as Uint8Array<ArrayBuffer>);
+              }}
+            />
+          </label>
+          <p className="text-sm text-muted-foreground">
+            Rules are limited to {MAX_RECORDS.toLocaleString("en-US")} gates, so a rule always fits in one tape-out transaction.
+          </p>
+          <div className="space-y-3">
+            <p className="font-semibold">Bonds</p>
+            <p className="text-sm text-muted-foreground">
+              Put OKB behind a line the checker proved. Anyone who breaks it takes half and half is burned; otherwise you get it back after the window.
+            </p>
+            {rule && provedClaims(rule.r).map((c, i) => (
+              <label key={`${rule.sha}${c.kind}`} className="block">
+                “{c.text}” — OKB to bond
+                <Input name={`bond${i}`} inputMode="decimal" placeholder="0" />
+              </label>
+            ))}
+          </div>
+        </div>
+      </details>
+
+      <Button type="submit" size="lg" className="w-full" disabled={busy || !rule || !!done}>Create token on testnet</Button>
       {status && <p role="status" className="break-words">{status}</p>}
       {error && <p role="alert" className={`break-words ${red}`}>{error}</p>}
       {done && (

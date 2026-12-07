@@ -7,7 +7,7 @@ import { parseAbi } from "viem";
 import { SHOTS, client, deployments, start } from "./e2e-fork.mjs";
 import { C } from "../circuits/lib/index.js";
 
-const { LaunchFactory, LaunchBond } = deployments("1952-launch");
+const { LaunchFactory, LaunchBond, TokenMetadata } = deployments("1952-launch");
 const { Processor, honestCircuitId } = deployments("1952");
 const abi = parseAbi([
   "struct Launch { address token; address quote; address launcher; address auction; uint256 circuitId; bytes32 netlistHash; bytes32 poolId; }",
@@ -15,6 +15,7 @@ const abi = parseAbi([
   "function count() view returns (uint256)",
   "function claimsOf(uint256) view returns (uint256[])",
   "function nextId() view returns (uint256)",
+  "function get(uint256) view returns (bool, string, bytes, string, string)",
 ]);
 const read = (address, functionName, args = []) => client.readContract({ address, abi, functionName, args });
 
@@ -28,7 +29,7 @@ const { page, problems, url, appears, stop } = await start(me);
 writeFileSync(upload, flat.finalize([1, 0, 1, 0]).bytes);
 try {
   const launched = async (n) => {
-    await page.getByRole("button", { name: "Launch on testnet" }).click();
+    await page.getByRole("button", { name: "Create token on testnet" }).click();
     await appears(page.getByText(new RegExp(`Launched #${n} `)), 120_000);
     return read(LaunchFactory, "getLaunch", [n]);
   };
@@ -43,15 +44,22 @@ try {
   await page.getByRole("button", { name: "Close" }).click();
 
   await page.goto(`${url}/new`);
-  await appears(page.getByText(`Already taped out as circuit #${honestCircuitId}`));
+  await appears(page.getByText("All lines proved"));
   await page.getByLabel("Name").fill("Site Pool");
-  await page.getByLabel("Symbol").fill("SPOOL");
+  await page.getByLabel("Ticker").fill("SPOOL");
+  await page.getByText("Advanced").click();
   await page.getByLabel(/never rises/).fill("0.001");
+  await page.getByLabel("Description (optional)").fill("Made by the fork test.");
+  // any picture will do: this one is the page itself
+  await page.getByLabel(/^Picture/).setInputFiles({ name: "p.png", mimeType: "image/png", buffer: await page.screenshot() });
+  await appears(page.locator("form img"));
   await page.screenshot({ path: `${SHOTS}/new-pool.png`, fullPage: true });
   const pool = await launched(count);
   assert.equal(pool.circuitId, BigInt(honestCircuitId), "the existing circuit is reused");
   assert.notEqual(pool.poolId, `0x${"0".repeat(64)}`, "pool open");
   assert.equal((await read(LaunchBond, "claimsOf", [count])).length, 1, "one bond");
+  const [isSet, description, picture] = await read(TokenMetadata, "get", [count]);
+  assert.ok(isSet && description === "Made by the fork test." && picture.startsWith("0x52494646"), "details saved, picture is WebP");
   await appears(page.locator('[data-sonner-toast][data-type="success"]'));
 
   await page.getByRole("link", { name: /Open launch/ }).click();
@@ -63,22 +71,23 @@ try {
   await page.screenshot({ path: `${SHOTS}/token.png`, fullPage: true });
 
   await page.goto(`${url}/new`);
-  await page.locator("input[type=file]").setInputFiles({ name: "bad.bin", mimeType: "application/octet-stream", buffer: Buffer.from([2, 0, 0]) });
+  await page.getByText("Advanced").click();
+  await page.getByLabel(/Your own rule/).setInputFiles({ name: "bad.bin", mimeType: "application/octet-stream", buffer: Buffer.from([2, 0, 0]) });
   await appears(page.getByText(/^Refused:/));
   assert.equal(await page.getByText("Proved:").count(), 0);
-  assert.ok(await page.getByRole("button", { name: "Launch on testnet" }).isDisabled());
+  assert.ok(await page.getByRole("button", { name: "Create token on testnet" }).isDisabled());
 
-  await page.locator("input[type=file]").setInputFiles(upload);
+  await page.getByLabel(/Your own rule/).setInputFiles(upload);
   await appears(page.getByText("Not on the processor yet"));
   await page.getByLabel("Name").fill("Site Auction");
-  await page.getByLabel("Symbol").fill("SAUC");
-  await page.getByLabel("Sealed opening auction").check();
-  await page.getByLabel(/Reveal window/).fill("1");
+  await page.getByLabel("Ticker").fill("SAUC");
+  await page.getByLabel(/sealed auction/).check();
+  await page.getByLabel(/Share of supply/).fill("100");
   const circuits = await read(Processor, "nextId");
-  await page.getByRole("button", { name: "Launch on testnet" }).click();
-  await appears(page.getByText("Reveal hours must be a whole number from 24"));
-  assert.equal(await read(Processor, "nextId"), circuits, "nothing was sent for a bad schedule");
-  await page.getByLabel(/Reveal window/).fill("24");
+  await page.getByRole("button", { name: "Create token on testnet" }).click();
+  await appears(page.getByText("The share for sale must be from 1% to 90%"));
+  assert.equal(await read(Processor, "nextId"), circuits, "nothing was sent for bad auction settings");
+  await page.getByLabel(/Share of supply/).fill("30");
   await page.screenshot({ path: `${SHOTS}/new-auction.png`, fullPage: true });
   const auction = await launched(count + 1n);
   assert.equal(auction.circuitId, circuits + 1n, "the upload was taped out");
