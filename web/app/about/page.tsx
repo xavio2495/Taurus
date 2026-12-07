@@ -11,10 +11,8 @@ const PROOF_SHA: Record<string, string | undefined> = {
   "Clearing netlist": ADDRESSES.proofNetlistSha256.clearing,
   "Funding netlist": ADDRESSES.proofNetlistSha256.funding,
 };
-// these two are source-verified on Sourcify only
-const SOURCIFY = [ADDRESSES.PoolManager, ADDRESSES.PositionManager];
-const link = (address: string) =>
-  SOURCIFY.includes(address) ? `https://repo.sourcify.dev/1952/${address}` : EXPLORER + address;
+// the source of everything we deployed is on Sourcify; Permit2 is not ours
+const link = (address: string) => (address === ADDRESSES.Permit2 ? EXPLORER + address : `https://repo.sourcify.dev/1952/${address}`);
 
 export const metadata: Metadata = { title: "Under the hood · Taurus (Testnet)" };
 

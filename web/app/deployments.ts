@@ -17,6 +17,8 @@ export const CONTRACTS: [name: string, role: string, address: string | null][] =
   ["Demo auction verifier (identical bytecode)", "used by the standalone demo auction only", infra.ClearingVerifier],
   ["OpeningAuction", "the demo auction: sealed bids, settlement, claims", infra.OpeningAuction],
   ["LaunchBond", "bond on the card's claims", launch.LaunchBond],
+  ["TokenMetadata", "the creator's picture and description", launch.TokenMetadata],
+  ["ForAll", "answers the card's claims on chain, one free call per rule state", infra.ForAll],
   ["Circuit processor", "our testnet stand-in for TapeOut", infra.Processor],
   ["Honest rule netlist", "example rule, taped out", circuit(infra.honestCircuitId)],
   ["Trap rule netlist", "example rule, taped out", circuit(infra.trapCircuitId)],
