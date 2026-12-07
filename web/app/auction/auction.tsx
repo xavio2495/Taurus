@@ -59,8 +59,10 @@ function Countdown({ to, skew, label }: { to: bigint; skew: number; label: strin
   );
 }
 
-export function Auction() {
-  const [address, setAddress] = useState<Address>();
+/** The auction panel. A page that knows its auction passes it (with key={auction}); otherwise ?a= or the demo. */
+export function Auction({ auction }: { auction?: Address }) {
+  const [chosenAddress, setAddress] = useState<Address>();
+  const address = auction ?? chosenAddress;
   const [state, setState] = useState<AuctionState>();
   const [tokenUnit, setUnit] = useState<Unit>();
   const [account, setAccount] = useState<Address>();
