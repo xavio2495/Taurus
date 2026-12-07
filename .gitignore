@@ -11,3 +11,4 @@ broadcast/
 *.ptau
 *.zkey
 generated/
+contracts/netlists/
