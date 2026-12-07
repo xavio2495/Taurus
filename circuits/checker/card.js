@@ -16,7 +16,8 @@ export function card(r) {
     r.sellBlocked && describe(r.sellBlocked));
   const max = Math.max(r.maxBuy?.bps ?? 0, r.maxSell?.bps ?? 0);
   const top = (r.maxSell?.bps ?? 0) >= (r.maxBuy?.bps ?? 0) ? r.maxSell : r.maxBuy;
-  add(max <= 1000, `No allowed swap pays a fee above ${pct(max)}.`, max > 1000 ? describe(top) : null);
+  add(max <= 1000, max <= 1000 ? `No allowed swap pays a fee above ${pct(max)}.` : `Some swaps pay a ${pct(max)} fee.`,
+    max > 1000 ? describe(top) : null);
   add(!r.feeRises, r.feeRises ? "The fee can rise after you trade." : "The fee never rises after your swap.",
     r.feeRises && `after a ${describe(r.feeRises)} at ${pct(r.feeRises.bps)}, a ${describe(r.feeRises.later)} pays ${pct(r.feeRises.later.bps)}`);
   add(!r.feeVaries, r.feeVaries ? "The fee depends on trade size or direction." : "The fee is the same for every trade size, buying or selling.",

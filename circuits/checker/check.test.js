@@ -34,3 +34,7 @@ test("malformed or oversized netlists are refused", () => {
   assert.throws(() => check(good.subarray(0, good.length - 1)), /truncated/);
   assert.throws(() => check(Uint8Array.from([2, 0, 0, 0])), /opcode/);
 });
+
+test("a violated fee bound reads as a warning", () => {
+  assert.ok(card(check(build(true).bytes)).some((l) => !l.ok && l.text === "Some swaps pay a 90% fee."));
+});

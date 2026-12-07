@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { decode, beatSliced } from "../lib/index.js";
 import { encode, shareBucket, ageBucket, N_IN, N_OUT } from "./schema.js";
 import { build, reference } from "./rules.js";
+import { certificate, path as certificatePath } from "./gen-lean.js";
 
 test("encoder bucket edges and shared vectors", () => {
   const s = 1n << 60n;
@@ -37,3 +38,7 @@ for (const trap of [false, true]) {
     assert.equal(mismatches, 0);
   });
 }
+
+test("the Lean certificate is generated from the current netlist bytes", () => {
+  assert.equal(readFileSync(certificatePath, "utf8"), certificate());
+});
