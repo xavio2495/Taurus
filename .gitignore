@@ -1,0 +1,12 @@
+# planning docs stay private; README is force-added only at the final commits
+claude-docs/
+*.md
+node_modules/
+.next/
+.vercel/
+.env*
+out/
+cache/
+broadcast/
+*.ptau
+*.zkey
