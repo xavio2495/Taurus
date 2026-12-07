@@ -1,0 +1,6 @@
+{
+  "AuctionDeployer": "0x1d46165dbFEccE02465D8f00776dD413B72134BE",
+  "ClearingVerifier": "0xF7d2fb06Ae7BaE623f922f05a2Cdd396FfB94Abc",
+  "LaunchFactory": "0x73772884B8B83674547e9B8fa3Bbca9Aa2f9A4Bc",
+  "RuleHook": "0xf23D7B7Ccac884A254Ddc7A02bB7e3C498322044"
+}
