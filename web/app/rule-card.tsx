@@ -58,21 +58,29 @@ export function RuleCard({ title, hex, circuit }: { title: string; hex: string; 
           <p className={`mt-2 text-sm ${result.source === "differs" ? "text-red-700 dark:text-red-400" : ""}`}>
             {SOURCES[result.source]} Circuit #{circuit}.
           </p>
-          <ul className="mt-3 space-y-2">
-            {card(result.r).map((l) => (
-              <li key={l.text} className={l.ok ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400"}>
-                <strong>{l.ok ? "Proved" : "Warning"}:</strong> {l.text}
-                {l.counterexample && <span className="block break-words font-mono text-sm">e.g. {l.counterexample}</span>}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-sm">
-            Checked {result.r.cases.toLocaleString("en-US")} cases ({result.r.states.length} reachable states, every input)
-            in {result.ms} ms. Rule: {result.r.nand} NAND, {result.r.latches} LATCH.
-          </p>
-          <p className="mt-1 break-all font-mono text-xs opacity-70">netlist sha256 {result.sha}</p>
+          <Lines r={result.r} sha={result.sha} ms={result.ms} />
         </>
       )}
     </article>
+  );
+}
+
+export function Lines({ r, sha, ms }: { r: ReturnType<typeof check>; sha: string; ms?: number }) {
+  return (
+    <>
+      <ul className="mt-3 space-y-2">
+        {card(r).map((l) => (
+          <li key={l.text} className={l.ok ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400"}>
+            <strong>{l.ok ? "Proved" : "Warning"}:</strong> {l.text}
+            {l.counterexample && <span className="block break-words font-mono text-sm">e.g. {l.counterexample}</span>}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-sm">
+        Checked {r.cases.toLocaleString("en-US")} cases ({r.states.length} reachable states, every input)
+        {ms !== undefined && ` in ${ms} ms`}. Rule: {r.nand} NAND, {r.latches} LATCH.
+      </p>
+      <p className="mt-1 break-all font-mono text-xs opacity-70">netlist sha256 {sha}</p>
+    </>
   );
 }

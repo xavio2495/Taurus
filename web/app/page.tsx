@@ -2,6 +2,7 @@ import Link from "next/link";
 import gas from "../../contracts/deployments/gas-1952.json";
 import { build } from "../../circuits/rules/rules.js";
 import { ADDRESSES, CONTRACTS, EXPLORER } from "./deployments";
+import { Launches } from "./launches";
 import { OnChain } from "./on-chain";
 import { RuleCard } from "./rule-card";
 
@@ -24,6 +25,11 @@ export default function Home() {
       </p>
 
       <section className={section}>
+        <h2 className={heading}>Launches</h2>
+        <Launches />
+      </section>
+
+      <section className={section}>
         <h2 className={heading}>Trading rules</h2>
         <p className="mt-2 mb-4">
           Your browser reads these two example netlists from the testnet processor and checks them now.
@@ -40,11 +46,6 @@ export default function Home() {
         <p className="mt-2">
           A demo auction sells a valueless test token. <Link className="underline" href="/auction">Open the auction</Link>.
         </p>
-      </section>
-
-      <section className={section}>
-        <h2 className={heading}>Rule phase</h2>
-        <p className="mt-2">Not deployed. No pool exists, so there is no live phase to show.</p>
       </section>
 
       <section className={section}>

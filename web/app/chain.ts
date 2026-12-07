@@ -1,9 +1,23 @@
 import { createPublicClient, http, parseAbi } from "viem";
 
-const RPC = process.env.NEXT_PUBLIC_RPC ?? "https://testrpc.xlayer.tech";
+export const RPC = process.env.NEXT_PUBLIC_RPC ?? "https://testrpc.xlayer.tech";
 // the public testnet RPC refuses batches of more than 10 calls
 export const client = createPublicClient({ transport: http(RPC, { batch: { batchSize: 10 }, retryCount: 2 }) });
 export const processorAbi = parseAbi([
   "function netlist(uint256) view returns (bytes)",
   "function circuitInfo(uint256) view returns (uint32 nIn, uint32 nOut, uint32 nState, uint32 gates)",
+]);
+
+export const factoryAbi = parseAbi([
+  "struct Launch { address token; address quote; address launcher; address auction; uint256 circuitId; bytes32 netlistHash; bytes32 poolId; }",
+  "function count() view returns (uint256)",
+  "function getLaunch(uint256) view returns (Launch)",
+]);
+export const tokenAbi = parseAbi([
+  "function name() view returns (string)",
+  "function symbol() view returns (string)",
+  "function decimals() view returns (uint8)",
+  "function balanceOf(address) view returns (uint256)",
+  "function allowance(address,address) view returns (uint256)",
+  "function approve(address,uint256) returns (bool)",
 ]);
