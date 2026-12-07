@@ -1,12 +1,12 @@
-// The auction page in a headless browser against a local fork: bid in the UI, reveal, settle with
-// settle.js, claim. Needs `npm run build`, `forge build`, anvil at RPC, and a web build made with
+// The auction page in a headless browser against a local fork, bidding in TestUSDT0: approve and commit in the
+// UI (with an RPC that lags behind the approval), reveal, settle with settle.js, claim. Needs `npm run build`, `forge build`, anvil at RPC, and a web build made with
 // NEXT_PUBLIC_RPC=<RPC>. Env: RPC, CHAIN_ID, CHROMIUM (browser binary), SHOTS (screenshot folder).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
-import { createPublicClient, createWalletClient, http, parseEther } from "viem";
+import { createPublicClient, createWalletClient, http, parseAbi, parseEther, toFunctionSelector } from "viem";
 import { chromium } from "playwright-core";
 import { RPC, HUB, client, account, deployer, deploy, send, read } from "./chain.js";
 import { openOpening, proverPublicKey } from "../web/app/auction/seal.ts";
@@ -27,16 +27,22 @@ const server = createServer((req, res) => {
 const PROVER_SECRET = `0x${"42".repeat(32)}`;
 const verifier = await deploy("ClearingVerifier.sol", "ClearingVerifier");
 const poseidon = await deploy("PoseidonT5.sol", "PoseidonT5");
-const token = await deploy("OpeningAuction.t.sol", "Token");
-const TICK = 10n ** 14n, LOT = 10n ** 18n, supply = 300n;
+const LOT = 10n ** 18n, supply = 300n;
+const token = await deploy("LaunchToken.sol", "LaunchToken", ["Sale", "SALE", supply * LOT, deployer.address]);
+// the testnet stablecoin (6 decimals, anyone can mint it): a price step of 0.0001
+const usd = {
+  address: JSON.parse(readFileSync(new URL("../contracts/deployments/1952.json", import.meta.url))).TestUSDT0,
+  abi: parseAbi(["function mint(address, uint256)", "function balanceOf(address) view returns (uint256)"]),
+};
+const TICK = 100n;
 const now = (await client.getBlock()).timestamp;
 const auction = await deploy("OpeningAuction.sol", "OpeningAuction", [{
-  token: token.address, currency: "0x0000000000000000000000000000000000000000", seller: deployer.address,
+  token: token.address, currency: usd.address, seller: deployer.address,
   verifier: verifier.address, proverKey: proverPublicKey(PROVER_SECRET), lot: LOT, tick: TICK, supplyLots: supply,
   reservePrice: 10n, minDepositTicks: 100n, forfeitBps: 1000n,
   commitEnd: now + 3600n, proveEnd: now + 7200n, revealEnd: now + 10800n, voidAt: now + 14400n,
 }], { PoseidonT5: poseidon.address });
-await send(deployer, token, "mint", [auction.address, supply * LOT]);
+await send(deployer, token, "transfer", [auction.address, supply * LOT]);
 const fromBlock = await client.getBlockNumber();
 
 // three bidders using the bidder module directly
@@ -47,6 +53,7 @@ for (const [price, qty] of [[90, 100], [60, 130], [20, 200]]) {
   const who = await account();
   const clients = { client: publicClient, wallet: createWalletClient({ account: who, chain: client.chain, transport: http(RPC) }), account: who };
   const opening = newOpening(who.address, price, qty);
+  await send(deployer, usd, "mint", [who.address, BigInt(price * qty) * TICK]);
   await commitBid(clients, auction.address, opening, BigInt(price * qty) * TICK, memory(), "k");
   others.push({ clients, opening, index: others.length });
 }
@@ -55,6 +62,7 @@ for (const [price, qty] of [[90, 100], [60, 130], [20, 200]]) {
 const me = "0x00000000000000000000000000000000000b1dde";
 await client.impersonateAccount({ address: me });
 await client.setBalance({ address: me, value: parseEther("10") });
+await send(deployer, usd, "mint", [me, 10n ** 6n]);
 
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
@@ -72,6 +80,17 @@ await page.addInitScript(([rpc, me]) => {
     removeListener() {},
   };
 }, [RPC, me]);
+// like a public RPC node that has not seen the approval yet: the first two simulations of commit revert
+let lag = 2;
+const commitSelector = toFunctionSelector("commit(uint256,uint256)");
+await page.route(`${RPC}/**`, async (route) => {
+  const body = route.request().postDataJSON();
+  if (lag > 0 && body.method === "eth_call" && body.params[0].data?.startsWith(commitSelector)) {
+    lag--;
+    return route.fulfill({ json: { jsonrpc: "2.0", id: body.id, error: { code: 3, message: "execution reverted" } } });
+  }
+  return route.continue();
+});
 await page.goto(`http://127.0.0.1:${server.address().port}/auction?a=${auction.address}`);
 
 await page.getByText("Phase: commit").waitFor();
@@ -81,6 +100,7 @@ await page.getByLabel(/^Deposit/).fill("1");
 await page.getByRole("button", { name: "Commit bid" }).click();
 await page.getByText(/Bid committed and sealed to the prover/).waitFor();
 await page.getByText("Bid #3").waitFor();
+assert.equal(lag, 0, "the page retried past the lagging node");
 await page.screenshot({ path: `${SHOTS}/commit.png`, fullPage: true });
 assert.equal(await read(auction, "bidCount"), 4n);
 // what the browser sent opens with the prover's key, and nothing on chain shows the price
@@ -102,7 +122,7 @@ console.log(execFileSync("node", [new URL("./settle.js", import.meta.url).pathna
   { env: { ...process.env, RPC, KEY: outsider.key, FROM_BLOCK: String(fromBlock) } }).toString().trim());
 
 // 90 x 100 and 70 x 120 fill 220 of 300 lots; 60 takes the other 80 and sets the price
-await page.getByText("Everyone pays 0.006 OKB per lot.").waitFor({ timeout: 20000 });
+await page.getByText("Everyone pays 0.006 tUSDT0 per lot.").waitFor({ timeout: 20000 });
 await page.getByRole("button", { name: "Claim bid #3" }).click();
 await page.getByText("Claimed bid #3.").waitFor();
 await page.screenshot({ path: `${SHOTS}/settled.png`, fullPage: true });

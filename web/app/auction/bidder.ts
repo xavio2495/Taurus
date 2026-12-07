@@ -64,10 +64,22 @@ export function saveOpening(store: Storage, key: string, opening: Opening) {
   if (!all.some((o) => commitmentOf(o) === commitmentOf(opening))) store.setItem(key, JSON.stringify([...all, opening]));
 }
 
-async function send({ client, wallet, account }: Clients, call: object) {
+async function send({ client, wallet, account }: Clients, call: object, tries = 1) {
+  const full = { account, ...call } as Parameters<PublicClient["simulateContract"]>[0];
   // simulate first so a revert shows its reason and costs nothing
-  const { request } = await client.simulateContract({ account, ...call } as Parameters<PublicClient["simulateContract"]>[0]);
-  const hash = await wallet.writeContract(request as Parameters<WalletClient["writeContract"]>[0]);
+  const simulate = async (left: number): Promise<bigint> => {
+    try {
+      await client.simulateContract(full);
+      return await client.estimateContractGas(full as Parameters<PublicClient["estimateContractGas"]>[0]);
+    } catch (e) {
+      if (left <= 1) throw e;
+      await new Promise((done) => setTimeout(done, 2000));
+      return simulate(left - 1);
+    }
+  };
+  // the gas is passed on so the wallet does not estimate again on a node that is behind
+  const gas = ((await simulate(tries)) * BigInt(12)) / BigInt(10);
+  const hash = await wallet.writeContract({ ...full, gas } as Parameters<WalletClient["writeContract"]>[0]);
   const receipt = await client.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`transaction failed: ${hash}`);
   return hash;
@@ -87,18 +99,24 @@ export async function commitBid(
   if (amount / config.tick < BigInt(opening.price * opening.qty))
     throw new Error("deposit is below price × quantity: the bid would count as unfunded and win nothing");
   saveOpening(store, key, opening);
+  let approved = false;
   if (config.currency !== NATIVE) {
     const owner = typeof c.account === "string" ? c.account : c.account.address;
     const allowed = await c.client.readContract({ address: config.currency, abi: erc20Abi, functionName: "allowance", args: [owner, auction] });
-    if (allowed < amount) await send(c, { address: config.currency, abi: erc20Abi, functionName: "approve", args: [auction, amount] });
+    if (allowed < amount) {
+      await send(c, { address: config.currency, abi: erc20Abi, functionName: "approve", args: [auction, amount] });
+      approved = true;
+    }
   }
-  return send(c, {
+  const commit = {
     address: auction,
     abi: auctionAbi,
     functionName: "commit",
     args: [commitmentOf(opening), amount],
     value: config.currency === NATIVE ? amount : BigInt(0),
-  });
+  };
+  // the public RPC's nodes can be a few seconds apart: right after an approval one may not see it yet
+  return send(c, commit, approved ? 8 : 1);
 }
 
 export const revealBid = (c: Clients, auction: Address, index: number, o: Opening) =>

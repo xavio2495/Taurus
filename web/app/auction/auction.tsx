@@ -40,7 +40,7 @@ type Unit = { symbol: string; decimals: number };
 export function Auction() {
   const [address, setAddress] = useState<Address>();
   const [state, setState] = useState<AuctionState>();
-  const [unit, setUnit] = useState<Unit>({ symbol: "OKB", decimals: 18 });
+  const [tokenUnit, setUnit] = useState<Unit>();
   const [account, setAccount] = useState<Address>();
   const [openings, setOpenings] = useState<Opening[]>([]);
   const [error, setError] = useState("");
@@ -134,7 +134,9 @@ export function Auction() {
       {note && <p role="status" className="mt-4 break-words">{note}</p>}
     </>
   );
-  if (!state) return <div className="mt-8"><p>Reading the auction…</p>{alerts}</div>;
+  // no amount is shown or parsed before the currency's decimals are known
+  const unit = state?.config.currency === NATIVE ? { symbol: "OKB", decimals: 18 } : tokenUnit;
+  if (!state || !unit) return <div className="mt-8"><p>Reading the auction…</p>{alerts}</div>;
 
   const { config, bids } = state;
   const phase = phaseOf(state);
