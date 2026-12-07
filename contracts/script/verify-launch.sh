@@ -19,7 +19,9 @@ both() { # address, path:Name, extra flags
 forge build >/dev/null 2>&1
 both "$(at 1952-launch LaunchFactory)" src/LaunchFactory.sol:LaunchFactory
 both "$(at 1952-launch RuleHook)" src/RuleHook.sol:RuleHook
-both "$(at 1952-launch AuctionDeployer)" src/AuctionDeployer.sol:AuctionDeployer --libraries "$LIB"
+# The factory's auctions link the library forge deployed with it (not the one recorded for the demo auction), and
+# linking happened after compiling: passing --libraries would change the metadata and lose the exact match.
+both "$(at 1952-launch AuctionDeployer)" src/AuctionDeployer.sol:AuctionDeployer
 both "$(at 1952-launch LaunchBond)" src/LaunchBond.sol:LaunchBond
 both "$(at 1952-launch TokenMetadata)" src/TokenMetadata.sol:TokenMetadata
 both "$(at 1952-launch ClearingVerifier)" src/generated/ClearingVerifier.sol:ClearingVerifier
