@@ -1,7 +1,7 @@
 // Reads a launch's rule from chain and checks that its bytes are the ones the factory recorded.
 // usage: node checker/chain.js <rpc> <factory> <launch id> [bond contract]     (also importable in the browser)
 import { check } from "./check.js";
-import { render } from "./card.js";
+import { render, bondLine } from "./card.js";
 import { KINDS } from "./refute.js";
 
 const word = (n) => BigInt(n).toString(16).padStart(64, "0");
@@ -17,7 +17,7 @@ const caller = (rpc) => async (to, data) => {
     return result.slice(2);
 };
 
-// the money behind the card's sentences. status: "open", "refuted or released" once closed, "window over" after
+// the money behind the card's sentences
 export async function fetchBonds(rpc, bondContract, launchId) {
   const call = caller(rpc);
   const [, , ...ids] = (await call(bondContract, "0x166823eb" + word(launchId))).match(/.{64}/g); // offset, length
@@ -50,7 +50,6 @@ if (globalThis.process?.argv[1]?.endsWith("chain.js")) {
   const rule = await fetchRule(rpc, factory, id);
   console.log(`token ${rule.token}\ncircuit ${rule.circuitId} on ${rule.processor}, sha256 ${rule.sha}\n${render(check(rule.bytes))}`);
   for (const b of bondContract ? await fetchBonds(rpc, bondContract, id) : []) {
-    const state = b.closed ? "closed" : b.end * 1000 > Date.now() ? `refutable until ${new Date(b.end * 1000).toISOString()}` : "window over";
-    console.log(`bond ${b.id}: ${b.amount} wei of ${b.currency} on ${b.kind}${b.param ? ` ${b.param}` : ""}, ${state}`);
+    console.log(`bond ${b.id}: ${bondLine(b)}`);
   }
 }

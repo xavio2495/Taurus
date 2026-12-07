@@ -7,7 +7,8 @@ import {RuleHook} from "./RuleHook.sol";
 import {ICircuits} from "./interfaces/ICircuits.sol";
 
 /// A launcher puts money behind a sentence of the card. One input that breaks the sentence, run on the very
-/// circuit the hook runs, takes the money. The sentences are fixed here, so no claim can be rigged.
+/// circuit the hook runs, takes the money: half to whoever shows it, half burned, so that a launcher who
+/// refutes their own false claim still loses. The sentences are fixed here, so no claim can be rigged.
 contract LaunchBond {
     enum Kind {
         AlwaysSell, // no sell is ever denied
@@ -27,6 +28,8 @@ contract LaunchBond {
         uint256 launchId;
     }
 
+    address public constant BURN = 0x000000000000000000000000000000000000dEaD;
+
     LaunchFactory public immutable factory;
     ICircuits public immutable processor;
     RuleHook public immutable hook;
@@ -40,7 +43,7 @@ contract LaunchBond {
 
     event Bonded(uint256 indexed claimId, uint256 indexed launchId, Kind kind, uint16 param, address currency, uint256 amount, uint256 end);
     event Reached(uint256 indexed circuitId, uint8 state);
-    event Refuted(uint256 indexed claimId, address indexed refuter, uint8 state, uint24 x, uint24 y);
+    event Refuted(uint256 indexed claimId, address indexed refuter, uint8 state, uint24 x, uint24 y, uint256 burned);
     event Released(uint256 indexed claimId);
 
     error NotLauncher();
@@ -112,8 +115,10 @@ contract LaunchBond {
         if (!isReached(circuitId, state)) revert Unreachable();
         if (!_breaks(circuitId, c.kind, c.param, state, x, y)) revert NotACounterexample();
         c.closed = true;
-        emit Refuted(claimId, msg.sender, state, x, y);
-        _pay(c.currency, msg.sender, c.amount);
+        uint256 reward = c.amount / 2;
+        emit Refuted(claimId, msg.sender, state, x, y, c.amount - reward);
+        _pay(c.currency, BURN, c.amount - reward);
+        _pay(c.currency, msg.sender, reward);
     }
 
     function release(uint256 claimId) external {

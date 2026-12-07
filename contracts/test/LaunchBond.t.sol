@@ -46,10 +46,26 @@ contract LaunchBondTest is LaunchSetup {
         _refute(rises, 0, DUST_BUY, TRAP_SELL);
         _commit(maxFee, 0, TRAP_SELL, 0);
         _refute(maxFee, 0, TRAP_SELL, 0);
-        assertEq(REFUTER.balance, 2 * BOND);
+        assertEq(REFUTER.balance, BOND); // half of each
         assertTrue(bonds.getClaim(rises).closed);
         vm.expectRevert(LaunchBond.Closed.selector);
         _refute(rises, 0, DUST_BUY, TRAP_SELL);
+    }
+
+    function test_refutingOnesOwnFalseClaimStillLosesHalf() public {
+        uint256 had = LAUNCHER.balance;
+        uint256 burned = bonds.BURN().balance;
+        uint256 id = _post(1, LaunchBond.Kind.FeeNeverRises, 0);
+        vm.startPrank(LAUNCHER);
+        bonds.commit(keccak256(abi.encode(LAUNCHER, id, uint8(0), DUST_BUY, TRAP_SELL, bytes32("salt"))));
+        vm.roll(block.number + 1);
+        vm.expectEmit(address(bonds));
+        emit LaunchBond.Refuted(id, LAUNCHER, 0, DUST_BUY, TRAP_SELL, BOND / 2);
+        bonds.refute(id, 0, DUST_BUY, TRAP_SELL, "salt");
+        vm.stopPrank();
+        assertEq(had - LAUNCHER.balance, BOND / 2);
+        assertEq(bonds.BURN().balance - burned, BOND / 2);
+        assertEq(address(bonds).balance, 0);
     }
 
     /// a refutation is two runs of the rule: measured on a 1,500 NAND one
@@ -82,7 +98,7 @@ contract LaunchBondTest is LaunchSetup {
         _refute(held, 0, x, 0);
         _commit(tooBroad, 0, x, 0);
         _refute(tooBroad, 0, x, 0);
-        assertEq(REFUTER.balance, BOND);
+        assertEq(REFUTER.balance, BOND / 2);
     }
 
     /// every claim on the honest card, against random inputs in every reachable state
@@ -160,7 +176,8 @@ contract LaunchBondTest is LaunchSetup {
         vm.stopPrank();
         _commit(id, 0, DUST_BUY, TRAP_SELL);
         _refute(id, 0, DUST_BUY, TRAP_SELL);
-        assertEq(money.balanceOf(REFUTER), 100);
+        assertEq(money.balanceOf(REFUTER), 50);
+        assertEq(money.balanceOf(bonds.BURN()), 50);
         assertEq(bonds.claimsOf(1).length, 1);
     }
 }

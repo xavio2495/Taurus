@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { check } from "./check.js";
-import { card, render } from "./card.js";
+import { card, render, bondLine } from "./card.js";
 import { counterexample } from "./refute.js";
 import { build } from "../rules/rules.js";
 import { fields } from "../rules/schema.js";
@@ -50,4 +50,10 @@ test("counterexamples for bonded claims: none on the honest rule, the trap input
   // a claim broken only after the first phase comes with the swaps that get there
   const later = counterexample(honest, "FreeBuy", 34);
   assert.deepEqual([later.state, later.path.length], [0, 0]);
+});
+
+test("a bond reads as the card sentence it backs, and who gets what", () => {
+  const bond = { kind: "FeeNeverRises", param: 0, amount: 10n, currency: "0x" + "0".repeat(40), end: 100, closed: false };
+  assert.equal(bondLine(bond, 50), '10 wei bonded on "The fee never rises after your swap.", until 1970-01-01T00:01:40.000Z, a refuter receives half; half is burned.');
+  assert.match(bondLine({ ...bond, closed: true }), /taken or returned/);
 });

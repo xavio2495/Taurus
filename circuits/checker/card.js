@@ -29,6 +29,22 @@ export function card(r) {
   return lines;
 }
 
+const CLAIMS = {
+  AlwaysSell: () => "You can always sell.",
+  MaxFee: (p) => `No allowed swap pays a fee above ${pct(p)}.`,
+  FeeNeverRises: () => "The fee never rises after your swap.",
+  FreeBuy: (p) => `Any buy under ${share(p)} is always allowed.`,
+};
+
+// a bond as read from chain; amounts are in the currency's smallest unit
+export function bondLine({ kind, param, amount, currency, end, closed }, now = Date.now() / 1000) {
+  const state = closed ? "closed: the bond was taken or returned"
+    : end > now ? `until ${new Date(end * 1000).toISOString()}, a refuter receives half; half is burned`
+    : "the window is over";
+  const unit = /^0x0{40}$/.test(currency) ? "wei" : `units of ${currency}`;
+  return `${amount} ${unit} bonded on "${CLAIMS[kind](param)}", ${state}.`;
+}
+
 export const render = (r) => [
   ...card(r).map((l) => `${l.ok ? "PROVED " : "WARNING"} ${l.text}${l.counterexample ? `\n        e.g. ${l.counterexample}` : ""}`),
   `Checked ${r.cases.toLocaleString("en-US")} cases (${r.states.length} reachable states, every input). Rule: ${r.nand} NAND, ${r.latches} LATCH.`,
