@@ -5,15 +5,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
 import {
-  formatUnits, parseAbi, parseUnits,
+  formatUnits, parseUnits,
   type Address,
 } from "viem";
 import { card } from "../../../circuits/checker/card.js";
+import { verifyOnChain } from "../../../circuits/checker/onchain.js";
 import type { check } from "../../../circuits/checker/check.js";
 import { checkRule } from "../check";
 import { fetchRule, fetchStatus } from "../../../circuits/checker/chain.js";
 import { CHECK_RPCS, client, factoryAbi, tokenAbi } from "../chain";
-import { ADDRESSES, LAUNCH } from "../deployments";
+import { ADDRESSES, EXPLORER, LAUNCH } from "../deployments";
 import { Auction } from "../auction/auction";
 import { readMetadata, type Metadata } from "../metadata";
 import { Lines } from "../rule-card";
@@ -21,7 +22,7 @@ import { contractsCanChange } from "../badge";
 import { Stamp } from "../stamp";
 import { inText, ticker, tokenName } from "../text";
 import { Bonds } from "./bonds";
-import { History, Market } from "./market";
+import { Board, Page, Stats } from "./market";
 import { readPrice, simulate, worse } from "./quote";
 import { routerAbi, ruleDenied } from "./swap";
 import { connect, margin, retry, within } from "./wallet";
@@ -33,9 +34,6 @@ class Moved extends Error {}
 const factory = LAUNCH.LaunchFactory as Address;
 const hook = LAUNCH.RuleHook as Address;
 const router = ADDRESSES.PoolSwapTest as Address;
-const hookAbi = parseAbi([
-  "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
-]);
 const red = "text-warn";
 
 type Info = {
@@ -101,64 +99,109 @@ export function Launch() {
   const lines = rule ? card(rule.r).filter((l) => !l.ok).map((l) => l.text) : [];
   const warned = canChange ? ["The code around this rule can still be changed (see What can still change).", ...lines] : lines;
 
+  const closed = info && BigInt(info.poolId) === BigInt(0);
+  const key = rule ? card(rule.r).filter((l) => !l.ok || /sell|charges|buy under|never blocked|phase/i.test(l.text)) : [];
+
   return (
     <>
       {error && <p role="alert" className={`mb-4 break-words ${red}`}>{error}</p>}
       {!info ? (
         !error && <p>Reading the token…</p>
       ) : (
-        <Market id={id!} info={info} metadata={metadata}>
-          {(market) => (
-            <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-              <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
-                {rule ? <Trade info={info} warned={warned} /> : !error && (
-                  // the same size as the form; its fine print is painted at once, as it never changes
-                  <div className="space-y-3 border p-4">
-                    <Skeleton className="h-44" />
-                    {BigInt(info.poolId) !== BigInt(0) && <p className="text-sm opacity-70">{TRADE_NOTE}</p>}
-                  </div>
-                )}
-                <section aria-live="polite" className="border p-4">
-                  <h2 className="text-lg font-semibold">This token&apos;s trading rule</h2>
-                  {rule ? (
-                    // open when there is something to read before buying
-                    <details open={warned.length > 0}>
-                      <summary className="mt-2 flex cursor-pointer flex-wrap items-center gap-2">
-                        <Stamp warnings={lines.length} canChange={canChange} /> <span className="text-sm underline">See every line</span>
-                      </summary>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        Circuit #{rule.circuit}, read from the testnet processor; its bytes match the factory&apos;s record.
-                      </p>
-                      <Lines r={rule.r} sha={rule.sha} />
-                      <RuleState poolId={info.poolId} />
-                    </details>
-                  ) : (
-                    !error && <p className="mt-2 min-h-12">Reading the netlist and checking every input in your browser…</p>
+        <Page id={id!} info={info} metadata={metadata}>
+          {({ now, clock, fills }) => (
+            <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_23rem]">
+              {/* on a phone: the trade box, then the chart, then everything about the token */}
+              <aside className="max-lg:contents lg:sticky lg:top-28 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100vh-8rem)] lg:space-y-4 lg:self-start lg:overflow-y-auto">
+                <div className="min-w-0 max-lg:order-1">
+                  {closed ? (
+                    // until the pool opens, the auction takes the trade box's place
+                    <Auction key={info.auction} auction={info.auction} />
+                  ) : rule ? (
+                    <Trade info={info} warned={warned} />
+                  ) : !error && (
+                    // the same size as the form; its fine print is painted at once, as it never changes
+                    <div className="space-y-3 border p-4">
+                      <Skeleton className="h-52" />
+                      <p className="text-sm opacity-70">{TRADE_NOTE}</p>
+                    </div>
                   )}
-                </section>
-                {rule && id !== undefined && <Bonds launchId={id} circuitId={BigInt(rule.circuit)} r={rule.r} />}
-                {rule && <Status />}
-              </div>
-              <div className={`min-w-0 space-y-6 lg:col-start-1 lg:row-start-1 ${BigInt(info.poolId) === BigInt(0) ? "max-lg:-order-1" : ""}`}>
-                {/* until the pool opens, the auction is the page */}
-                {BigInt(info.poolId) === BigInt(0) ? <Auction key={info.auction} auction={info.auction} /> : <History info={info} market={market} />}
+                </div>
+                <div className="min-w-0 space-y-4 max-lg:order-3">
+                  {!closed && <Stats fills={fills} unit={info.quoteSymbol} />}
+                  <section aria-live="polite" className="border p-4">
+                    <h2 className="text-lg font-semibold">Audit</h2>
+                    <p className="text-xs text-muted-foreground">The trading rule, checked on every input in your browser.</p>
+                    {rule ? (
+                      <>
+                        <p className="mt-2"><Stamp warnings={lines.length} canChange={canChange} /></p>
+                        <ul className="mt-2 space-y-1 text-sm">
+                          {key.map((l) => (
+                            <li key={l.text} className="flex gap-2">
+                              <span aria-hidden="true" className={l.ok ? "text-proved" : "text-warn"}>{l.ok ? "✓" : "✕"}</span>
+                              <span><span className="sr-only">{l.ok ? "Proved: " : "Warning: "}</span>{l.text}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <OnChainVerify id={id!} r={rule.r} />
+                      </>
+                    ) : (
+                      !error && <p className="mt-2 min-h-12 text-sm">Reading the netlist and checking every input in your browser…</p>
+                    )}
+                  </section>
+                  {rule && id !== undefined && <Bonds launchId={id} circuitId={BigInt(rule.circuit)} r={rule.r} />}
+                  {rule && <Status />}
+                  <section className="border p-4 text-sm">
+                    <h2 className="text-lg font-semibold">Creator</h2>
+                    <p className="break-all">
+                      <a className="underline" href={EXPLORER + info.launcher} target="_blank" rel="noopener noreferrer">{info.launcher}</a>
+                    </p>
+                    <p className="mt-2 text-muted-foreground">Their description, not checked by anyone:</p>
+                    <p className="break-words whitespace-pre-line">{metadata?.description || "None given."}</p>
+                  </section>
+                </div>
+              </aside>
+              <div className="min-w-0 space-y-4 max-lg:order-2 lg:col-start-1 lg:row-start-1">
+                <Board info={info} now={now} clock={clock} fills={fills}>
+                  <div className="space-y-2 text-sm">
+                    <p className="break-words whitespace-pre-line">{metadata?.description}</p>
+                    {rule ? (
+                      <>
+                        <h3 className="font-semibold">Every line of the card</h3>
+                        <p className="text-muted-foreground">
+                          Circuit #{rule.circuit}, read from the testnet processor; its bytes match the factory&apos;s record. “Checked” means
+                          the proved lines and nothing else.
+                        </p>
+                        <Lines r={rule.r} sha={rule.sha} />
+                        {now && <p className="text-xs text-muted-foreground">Rule state in this pool now: {now.state}.</p>}
+                      </>
+                    ) : (
+                      <p>The card appears here once the rule is checked.</p>
+                    )}
+                  </div>
+                </Board>
               </div>
             </div>
           )}
-        </Market>
+        </Page>
       )}
     </>
   );
 }
 
-// the latch bits the rule has reached in this pool
-function RuleState({ poolId }: { poolId: `0x${string}` }) {
-  const [state, setState] = useState<number>();
+// the chain asked the same claims: shown only when its answers agree with the browser's
+function OnChainVerify({ id, r }: { id: bigint; r: Rule["r"] }) {
+  const [found, setFound] = useState<{ calls: number; agrees: boolean } | "error">();
   useEffect(() => {
-    if (BigInt(poolId) === BigInt(0)) return;
-    client.readContract({ address: hook, abi: hookAbi, functionName: "pools", args: [poolId] }).then((p) => setState(p[5]), () => {});
-  }, [poolId]);
-  return state === undefined ? null : <p className="mt-1 text-xs text-muted-foreground">Rule state in this pool now: {state}.</p>;
+    within(verifyOnChain(CHECK_RPCS, { factory, forAll: ADDRESSES.ForAll }, Number(id), r), 60_000).then(setFound, () => setFound("error"));
+  }, [id, r]);
+  if (!found) return <p className="mt-2 text-xs text-muted-foreground">Asking the chain the same questions…</p>;
+  if (found === "error") return <p className="mt-2 text-xs text-muted-foreground">Not checked on chain.</p>;
+  return found.agrees ? (
+    <p className="mt-2 text-sm text-proved">Also verified on chain: {found.calls} free calls</p>
+  ) : (
+    <p role="alert" className={`mt-2 text-sm ${red}`}>Warning: the chain and your browser disagree about this rule.</p>
+  );
 }
 
 // what around this launch could still change, which the rule check says nothing about
@@ -195,10 +238,6 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const open = BigInt(info.poolId) !== BigInt(0);
-
-  if (!open) return <p className="border p-4">The pool is not open yet: this token starts with a sealed auction.</p>;
-
   const mine = { symbol: inText(info.symbol), decimals: 18 };
   const theirs = { symbol: info.quoteSymbol, decimals: info.quoteDecimals };
   const [spend, get] = buy ? [theirs, mine] : [mine, theirs];
@@ -211,6 +250,18 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
     setNote("");
     setError("");
   };
+
+  // a share of what the connected wallet holds
+  async function share(percent: number) {
+    try {
+      const wallet = await connect();
+      setAccount(wallet.account.address);
+      const held = await client.readContract({ address: info.token, abi: tokenAbi, functionName: "balanceOf", args: [wallet.account.address] });
+      change(() => setText(formatUnits((held * BigInt(percent)) / BigInt(100), 18)));
+    } catch (e) {
+      setError((e as Error).message.split("\n")[0]);
+    }
+  }
 
   // first click: read what the trade would do and show it. Second click: sign exactly that.
   async function run() {
@@ -297,15 +348,32 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
           </ul>
         </div>
       )}
-      <fieldset className="flex gap-4">
+      <fieldset className="grid grid-cols-2 border">
         <legend className="sr-only">Direction</legend>
-        <label><input type="radio" checked={buy} onChange={() => change(() => setBuy(true))} /> Buy</label>
-        <label><input type="radio" checked={!buy} onChange={() => change(() => setBuy(false))} /> Sell</label>
+        {[true, false].map((side) => (
+          <label key={String(side)} className={`relative py-2 text-center font-semibold ${buy === side ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>
+            <input type="radio" name="side" className="absolute inset-0 cursor-pointer opacity-0" checked={buy === side} onChange={() => change(() => { setBuy(side); setText(""); })} />
+            {side ? "Buy" : "Sell"}
+          </label>
+        ))}
       </fieldset>
       <label className="block">
         Amount to spend (<bdi>{spend.symbol}</bdi>)
         <Input inputMode="decimal" required value={text} onChange={(e) => change(() => setText(e.target.value))} />
       </label>
+      <div className="flex flex-wrap gap-1">
+        {buy
+          ? ["0.01", "0.05", "0.1"].map((v) => (
+              <Button key={v} type="button" variant="outline" size="sm" onClick={() => change(() => setText(v))}>
+                {v} {info.quoteSymbol}
+              </Button>
+            ))
+          : [25, 50, 100].map((p) => (
+              <Button key={p} type="button" variant="outline" size="sm" disabled={busy} onClick={() => share(p)}>
+                {p}%
+              </Button>
+            ))}
+      </div>
       {shown && (
         <div role="region" aria-label="Quote" className="border p-3 text-sm">
           <p className="text-base font-semibold break-words">You get about {money(shown.got, get)}</p>
@@ -317,7 +385,7 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
           )}
         </div>
       )}
-      <Button type="submit" size="lg" disabled={busy || !text}>
+      <Button type="submit" size="lg" className="w-full" disabled={busy || !text}>
         {shown ? `Confirm ${buy ? "buy" : "sell"}` : buy ? "Buy" : "Sell"}
       </Button>
       <p className="text-sm opacity-70">

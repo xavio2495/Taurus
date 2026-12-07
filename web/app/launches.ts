@@ -2,9 +2,9 @@
 
 // The factory's launches, read once per page load and shared by the search, the ticker and the coins page.
 import { useEffect, useState } from "react";
-import type { Address } from "viem";
+import { parseAbi, type Address } from "viem";
 import { client, factoryAbi, tokenAbi } from "./chain";
-import { LAUNCH } from "./deployments";
+import { ADDRESSES, LAUNCH } from "./deployments";
 import { ticker, tokenName } from "./text";
 
 const factory = LAUNCH.LaunchFactory as Address;
@@ -51,4 +51,24 @@ export function useLaunches() {
     launches().then(setList, () => setList("error"));
   }, []);
   return list;
+}
+
+const poolAbi = parseAbi([
+  "function getSlot0(bytes32) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
+  "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
+]);
+
+export type Now = { price: number; marketCap: number; supply: number; openedAt: number; state: number };
+
+/** Price, market cap and rule state from the pool as it is now; null while the pool is closed. */
+export async function current(l: Pick<Launch, "poolId" | "tokenIs0" | "quoteDecimals">): Promise<Now | null> {
+  if (BigInt(l.poolId) === BigInt(0)) return null;
+  const [[sqrt], pool] = await Promise.all([
+    client.readContract({ address: ADDRESSES.StateView as Address, abi: poolAbi, functionName: "getSlot0", args: [l.poolId] }),
+    client.readContract({ address: LAUNCH.RuleHook as Address, abi: poolAbi, functionName: "pools", args: [l.poolId] }),
+  ]);
+  const ratio = (Number(sqrt) / 2 ** 96) ** 2; // raw currency1 per raw currency0
+  const price = (l.tokenIs0 ? ratio : 1 / ratio) * 10 ** (18 - l.quoteDecimals);
+  const supply = Number(pool[1]) / 1e18;
+  return { price, marketCap: price * supply, supply, openedAt: Number(pool[4]), state: pool[5] };
 }

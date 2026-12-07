@@ -11,7 +11,8 @@ import type { Clock, Swap } from "./stats";
 const SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
 const SPAN = 100;
 const BATCH = 10;
-const DAY = 86_400;
+// a local fork forwards old log queries upstream one by one, so the tests look back only a little
+const DAY = /\/\/(127\.0\.0\.1|localhost)[:/]/.test(RPC) ? 900 : 86_400;
 const KEY = `taurus:tape:${ADDRESSES.PoolManager}`;
 
 /** `covered` is how many seconds back from now the swaps are complete for. */
@@ -73,7 +74,7 @@ async function update() {
     state.lo = Math.max(state.lo, bottom);
     localStorage.setItem(KEY, JSON.stringify(state));
     const complete = state.lo <= bottom && state.hi >= top;
-    publish({ clock, swaps: state.swaps, complete, covered: complete ? DAY : state.hi >= top ? (top - state.lo) * clock.blockSeconds : 0 });
+    publish({ clock, swaps: state.swaps, complete, covered: complete ? 86_400 : state.hi >= top ? (top - state.lo) * clock.blockSeconds : 0 });
   };
   keep();
 
@@ -90,7 +91,7 @@ async function update() {
     state.lo = ranges[ranges.length - 1][0];
     keep();
     // leave room for the page's own reads: the node rate limits
-    await new Promise((done) => setTimeout(done, 250));
+    await new Promise((done) => setTimeout(done, 600));
   }
 }
 
@@ -107,7 +108,7 @@ async function run() {
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   // after the page's own first reads
-  const timer = setTimeout(run, 1500);
+  const timer = setTimeout(run, 4000);
   return () => {
     clearTimeout(timer);
     listeners.delete(listener);

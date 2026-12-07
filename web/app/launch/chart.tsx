@@ -1,35 +1,39 @@
 import { amount } from "../format";
-import type { Trade } from "./history";
+import { candles, type Point } from "./candles";
 
-/** Price after each trade, as a line. Green when it ended above where it began, red below, plain when level. */
-export function Chart({ trades }: { trades: Trade[] }) {
-  if (trades.length < 2)
-    return (
-      <p className="flex h-56 items-center justify-center border text-muted-foreground">
-        {trades.length ? "The chart starts after two trades." : "No trades yet."}
-      </p>
-    );
-  const prices = trades.map((t) => t.price);
-  const [low, high] = [Math.min(...prices), Math.max(...prices)];
-  const [first, last] = [trades[0].block, trades[trades.length - 1].block];
-  const x = (block: number) => (last === first ? 0 : ((block - first) / (last - first)) * 600);
-  // never narrower than ±1% of the price, so a price that barely moved draws level
+const SLOTS = 60;
+
+/** Green rose, red fell, plain level. The scale is never narrower than ±1% of the price. */
+export function Chart({ points, seconds, scale, unit }: { points: Point[]; seconds: number; scale: number; unit: string }) {
+  const shown = candles(points, seconds).slice(-SLOTS);
+  if (!shown.length) return <p className="flex h-72 items-center justify-center border text-muted-foreground">No trades yet.</p>;
+  const low = Math.min(...shown.map((c) => c.low));
+  const high = Math.max(...shown.map((c) => c.high));
   const middle = (low + high) / 2;
   const half = Math.max((high - low) / 2, middle * 0.01);
   const y = (price: number) => 100 - ((price - middle) / half) * 90;
-  const change = prices[prices.length - 1] / prices[0] - 1;
-  const colour = change > 5e-5 ? "text-proved" : change < -5e-5 ? "text-warn" : "text-foreground";
-  const path = trades.map((t, i) => `${i ? "L" : "M"}${x(t.block).toFixed(1)} ${y(t.price).toFixed(1)}`).join("");
+  const width = 600 / SLOTS;
   return (
     <figure className="border p-2">
-      <svg viewBox="0 0 600 200" preserveAspectRatio="none" className={`h-56 w-full ${colour}`} role="img"
-        aria-label={`Price from ${amount(prices[0])} to ${amount(prices[prices.length - 1])} over ${trades.length} trades`}>
-        <path d={path} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <svg viewBox="0 0 600 200" preserveAspectRatio="none" className="h-72 w-full" role="img"
+        aria-label={`${shown.length} candles, from ${amount(shown[0].open * scale)} to ${amount(shown[shown.length - 1].close * scale)} ${unit}`}>
+        {shown.map((c, i) => {
+          const change = c.close / c.open - 1;
+          const colour = change > 5e-5 ? "text-proved" : change < -5e-5 ? "text-warn" : "text-foreground";
+          const x = (SLOTS - shown.length + i) * width + width / 2; // the newest at the right edge
+          const top = Math.min(y(c.open), y(c.close));
+          return (
+            <g key={c.at} className={colour} fill="currentColor" stroke="currentColor">
+              <line x1={x} x2={x} y1={y(c.high)} y2={y(c.low)} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              <rect data-candle={top.toFixed(1)} x={x - width * 0.35} y={top} width={width * 0.7} height={Math.max(1.5, Math.abs(y(c.open) - y(c.close)))} stroke="none" />
+            </g>
+          );
+        })}
       </svg>
-      <figcaption className="flex justify-between text-sm text-muted-foreground tabular-nums">
-        <span>Low {amount(low)}</span>
-        <span>{trades.length} trades</span>
-        <span>High {amount(high)}</span>
+      <figcaption className="flex justify-between text-xs text-muted-foreground tabular-nums">
+        <span>Low {amount(low * scale)}</span>
+        <span>{unit}</span>
+        <span>High {amount(high * scale)}</span>
       </figcaption>
     </figure>
   );

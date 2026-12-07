@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { parseAbi, type Address } from "viem";
+import type { Address } from "viem";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,11 +12,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { listAuctions, type AuctionSummary } from "./auction/data";
 import { contractsCanChange, warningsOf } from "./badge";
 import { client } from "./chain";
-import { ADDRESSES, LAUNCH } from "./deployments";
+import { LAUNCH } from "./deployments";
 import { amount, percent, short, span } from "./format";
-import { useLaunches, type Launch } from "./launches";
+import { current, useLaunches, type Launch, type Now } from "./launches";
 import { readMetadata } from "./metadata";
-import { Spark } from "./spark";
+import { Spark, moves } from "./spark";
 import { Mark, Stamp } from "./stamp";
 import { change, fill, totals, type Fill } from "./stats";
 import { useTape } from "./tape";
@@ -25,28 +25,10 @@ import { TokenImage } from "./token-image";
 
 const TABS = [["trending", "Trending"], ["movers", "Movers"], ["new", "New"], ["auctions", "Auctions"], ["oldest", "Oldest"], ["last", "Last trade"]];
 const WINDOWS = [["5m", 300], ["1h", 3600], ["6h", 21_600], ["24h", 86_400]] as const;
-const poolAbi = parseAbi([
-  "function getSlot0(bytes32) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
-  "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
-]);
-
-type Now = { price: number; marketCap: number; openedAt: number };
 type Extra = { image?: string; now?: Now | null; warnings?: number | null };
 type Row = Launch & Extra & {
   auctionLive?: AuctionSummary; fills: Fill[]; moved: number | null; volume: number; trades: number; last: number;
 };
-
-/** Price, market cap and opening time from the pool as it is now; null while the pool is closed. */
-async function current(l: Launch): Promise<Now | null> {
-  if (BigInt(l.poolId) === BigInt(0)) return null;
-  const [[sqrt], pool] = await Promise.all([
-    client.readContract({ address: ADDRESSES.StateView as Address, abi: poolAbi, functionName: "getSlot0", args: [l.poolId] }),
-    client.readContract({ address: LAUNCH.RuleHook as Address, abi: poolAbi, functionName: "pools", args: [l.poolId] }),
-  ]);
-  const ratio = (Number(sqrt) / 2 ** 96) ** 2;
-  const price = (l.tokenIs0 ? ratio : 1 / ratio) * 10 ** (18 - l.quoteDecimals);
-  return { price, marketCap: price * (Number(pool[1]) / 1e18), openedAt: Number(pool[4]) };
-}
 
 const tone = (n: number | null) => (n === null ? "" : n > 5e-5 ? "text-proved" : n < -5e-5 ? "text-warn" : "");
 
@@ -189,8 +171,13 @@ export function Coins() {
                 <div className="relative">
                   <TokenImage src={r.image} token={r.token} symbol={r.symbol} className="aspect-square w-full border-0 border-b text-2xl" />
                   <span className="absolute top-1.5 left-1.5"><Mark warnings={r.warnings} canChange={canChange} /></span>
-                  {r.fills.length > 1 && <Spark prices={r.fills.map((f) => f.price)} className="absolute right-1.5 bottom-1.5 h-8 w-20 bg-background/85 p-0.5" />}
-                  {r.auctionLive && <Badge className="absolute bottom-1.5 left-1.5">Auction, {span(r.auctionLive.commitEnd - clockNow)} left</Badge>}
+                  {moves(r.fills.map((f) => f.price)) && (
+                    // over a darkened foot of the picture, so it reads on any photo
+                    <span className="absolute inset-x-0 bottom-0 flex h-14 items-end justify-end bg-linear-to-t from-black/75 to-transparent p-1.5">
+                      <Spark prices={r.fills.map((f) => f.price)} flat="text-white" className="h-8 w-20" />
+                    </span>
+                  )}
+                  {r.auctionLive && <Badge className="absolute top-1.5 right-1.5">Auction, {span(r.auctionLive.commitEnd - clockNow)} left</Badge>}
                 </div>
                 <div className="space-y-0.5 p-2 text-xs">
                   <h2 className="truncate text-sm font-semibold"><bdi>{r.name}</bdi></h2>
