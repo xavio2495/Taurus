@@ -11,9 +11,13 @@ import { card } from "../../../circuits/checker/card.js";
 import { check } from "../../../circuits/checker/check.js";
 import { fetchRule, fetchStatus } from "../../../circuits/checker/chain.js";
 import { CHECK_RPCS, client, factoryAbi, tokenAbi } from "../chain";
-import { ADDRESSES, EXPLORER, LAUNCH } from "../deployments";
+import { ADDRESSES, LAUNCH } from "../deployments";
+import { Auction } from "../auction/auction";
+import { readMetadata, type Metadata } from "../metadata";
 import { Lines } from "../rule-card";
+import { Stamp } from "../stamp";
 import { Bonds } from "./bonds";
+import { History, Market } from "./market";
 import { deltas, routerAbi, ruleDenied, swapArgs } from "./swap";
 import { connect, margin, retry, within } from "./wallet";
 
@@ -58,6 +62,7 @@ export function Launch() {
   const [info, setInfo] = useState<Info>();
   const [rule, setRule] = useState<Rule>();
   const [error, setError] = useState("");
+  const [metadata, setMetadata] = useState<Metadata | null>(null);
 
   // read in the browser so the page stays a static file
   useEffect(() => {
@@ -73,45 +78,52 @@ export function Launch() {
           : fail("The rule was not checked, so trading is not offered here")(e);
       within(readInfo(n)).then(setInfo, fail("Could not read this launch"));
       within(readRule(n)).then(setRule, refused);
+      readMetadata(n).then(setMetadata);
     });
     return () => clearTimeout(timer);
   }, []);
 
+  const warned = rule ? card(rule.r).filter((l) => !l.ok).map((l) => l.text) : [];
+
   return (
     <>
-      {error && <p role="alert" className={`mt-4 break-words ${red}`}>{error}</p>}
+      {error && <p role="alert" className={`mb-4 break-words ${red}`}>{error}</p>}
       {!info ? (
-        !error && <p className="mt-4">Reading the launch…</p>
+        !error && <p>Reading the token…</p>
       ) : (
-        <>
-          <h1 className="mt-4 text-3xl font-semibold">
-            {info.name} ({info.symbol})
-          </h1>
-          <p className="mt-1 break-all font-mono text-sm">
-            <a className="underline" href={EXPLORER + info.token} target="_blank" rel="noopener noreferrer">{info.token}</a>
-          </p>
-          <p className="mt-1 text-sm">Launch #{String(id)}, priced in {info.quoteSymbol}.</p>
-        </>
+        <Market id={id!} info={info} metadata={metadata}>
+          {(market) => (
+            <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+              <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
+                {rule && <Trade info={info} warned={warned} />}
+                <section aria-live="polite" className="border p-4">
+                  <h2 className="text-lg font-semibold">This token&apos;s trading rule</h2>
+                  {rule ? (
+                    // open when there is something to read before buying
+                    <details open={warned.length > 0}>
+                      <summary className="mt-2 flex cursor-pointer flex-wrap items-center gap-2">
+                        <Stamp warnings={warned.length} /> <span className="text-sm underline">See every line</span>
+                      </summary>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        Circuit #{rule.circuit}, read from the testnet processor; its bytes match the factory&apos;s record.
+                      </p>
+                      <Lines r={rule.r} sha={rule.sha} />
+                    </details>
+                  ) : (
+                    !error && <p className="mt-2">Reading the netlist and checking every input in your browser…</p>
+                  )}
+                </section>
+                {rule && id !== undefined && <Bonds launchId={id} circuitId={BigInt(rule.circuit)} r={rule.r} />}
+                {rule && <Status />}
+              </div>
+              <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-start-1">
+                {/* until the pool opens, the auction is the page */}
+                {BigInt(info.poolId) === BigInt(0) ? <Auction key={info.auction} auction={info.auction} /> : <History info={info} market={market} />}
+              </div>
+            </div>
+          )}
+        </Market>
       )}
-
-      <section className="mt-8" aria-live="polite">
-        <h2 className="text-xl font-semibold">This token&apos;s trading rule</h2>
-        {rule ? (
-          <>
-            <p className="mt-1 text-sm">
-              Circuit #{rule.circuit}, read from the testnet processor; its bytes match the factory&apos;s record.
-            </p>
-            <Lines r={rule.r} sha={rule.sha} />
-          </>
-        ) : (
-          !error && <p className="mt-2">Reading the netlist and checking every input in your browser…</p>
-        )}
-      </section>
-
-      {/* the trade form only exists once the rule's lines are on screen above it */}
-      {rule && id !== undefined && <Bonds launchId={id} circuitId={BigInt(rule.circuit)} r={rule.r} />}
-      {rule && <Status />}
-      {info && rule && <Trade info={info} warnings={warnings(rule.r)} />}
     </>
   );
 }
@@ -123,8 +135,8 @@ function Status() {
     within(fetchStatus(CHECK_RPCS, factory, ADDRESSES.RelayHub)).then(setParts, () => setParts("error"));
   }, []);
   return (
-    <section className="mt-8">
-      <h2 className="text-xl font-semibold">What can still change</h2>
+    <section className="border p-4">
+      <h2 className="text-lg font-semibold">What can still change</h2>
       {!parts && <p className="mt-2">Reading the contracts around this launch…</p>}
       {parts === "error" && <p className={`mt-2 ${red}`}>Could not read this, so assume it can change.</p>}
       <ul className="mt-2 space-y-1 text-sm">
@@ -139,9 +151,7 @@ function Status() {
   );
 }
 
-const warnings = (r: Rule["r"]) => card(r).filter((l) => !l.ok).length;
-
-function Trade({ info, warnings }: { info: Info; warnings: number }) {
+function Trade({ info, warned }: { info: Info; warned: string[] }) {
   const [buy, setBuy] = useState(true);
   const [text, setText] = useState("");
   const [account, setAccount] = useState<Address>();
@@ -161,13 +171,7 @@ function Trade({ info, warnings }: { info: Info; warnings: number }) {
     return () => clearTimeout(timer);
   }, [refresh]);
 
-  if (!open)
-    return (
-      <p className="mt-8">
-        The pool is not open yet: this launch starts with a sealed auction.{" "}
-        <a className="underline" href={`/auction?a=${info.auction}`}>Open the auction</a>.
-      </p>
-    );
+  if (!open) return <p className="border p-4">The pool is not open yet: this token starts with a sealed auction.</p>;
 
   const spend = buy ? { symbol: info.quoteSymbol, decimals: info.quoteDecimals } : { symbol: info.symbol, decimals: 18 };
   const get = buy ? { symbol: info.symbol, decimals: 18 } : { symbol: info.quoteSymbol, decimals: info.quoteDecimals };
@@ -229,13 +233,18 @@ function Trade({ info, warnings }: { info: Info; warnings: number }) {
   }
 
   return (
-    <form className="mt-8 space-y-3" onSubmit={(e) => { e.preventDefault(); run(true); }}>
-      <h2 className="text-xl font-semibold">Trade</h2>
+    <form className="space-y-3 border p-4" onSubmit={(e) => { e.preventDefault(); run(true); }}>
+      <h2 className="text-lg font-semibold">Trade</h2>
       {phase !== undefined && <p className="text-sm">Rule state now: {phase}.</p>}
-      {warnings > 0 && (
-        <p role="alert" className={`font-medium ${red}`}>
-          This rule has {warnings} warning{warnings > 1 ? "s" : ""} above. Read them before you trade.
-        </p>
+      {warned.length > 0 && (
+        <div role="alert" className={`font-medium ${red}`}>
+          <p>This rule has {warned.length} warning{warned.length > 1 ? "s" : ""}. Read before you trade:</p>
+          <ul className="list-disc pl-5 text-sm">
+            {warned.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </div>
       )}
       <fieldset className="flex gap-4">
         <legend className="sr-only">Direction</legend>

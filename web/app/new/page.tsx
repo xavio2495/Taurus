@@ -10,7 +10,7 @@ export default function Page() {
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
       <p className="mt-4">
         <Link className="underline" href="/">
-          All launches
+          All tokens
         </Link>
       </p>
       <h1 className="mt-4 text-3xl font-semibold">Launch a token</h1>

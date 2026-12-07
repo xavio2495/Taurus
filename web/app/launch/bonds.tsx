@@ -127,8 +127,8 @@ export function Bonds({ launchId, circuitId, r }: { launchId: bigint; circuitId:
   }
 
   return (
-    <section className="mt-8">
-      <h2 className="text-xl font-semibold">Bonded claims</h2>
+    <section className="border p-4">
+      <h2 className="text-lg font-semibold">Bonded claims</h2>
       {!bonds && <p className="mt-2">Reading the bonds…</p>}
       {bonds === "error" && <p className="mt-2">Could not read the bonds on testnet.</p>}
       {Array.isArray(bonds) && !bonds.length && <p className="mt-2">The launcher has bonded no claim.</p>}

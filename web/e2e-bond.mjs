@@ -54,7 +54,7 @@ try {
   await page.reload();
   await appears(page.getByText("this rule's pin counts don't match the schema"), 60_000);
   assert.equal(await page.getByText("Proved:").count(), 0, "nothing is shown as proved");
-  assert.equal(await page.getByRole("heading", { name: "Trade" }).count(), 0, "no trading");
+  assert.equal(await page.getByRole("heading", { name: "Trade", exact: true }).count(), 0, "no trading");
   await page.screenshot({ path: `${SHOTS}/refused.png`, fullPage: true });
   assert.deepEqual(problems, []);
   console.log("bond e2e ok", SHOTS);

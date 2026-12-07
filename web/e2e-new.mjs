@@ -58,6 +58,9 @@ try {
   await page.getByLabel(/Amount to spend/).fill("0.0001", { timeout: 60_000 });
   await page.getByRole("button", { name: "Buy", exact: true }).click();
   await appears(page.getByRole("status").filter({ hasText: /^Done/ }), 90_000);
+  await appears(page.getByRole("cell", { name: "Buy" }), 90_000);
+  await appears(page.getByRole("link", { name: "Liquidity pool" }));
+  await page.screenshot({ path: `${SHOTS}/token.png`, fullPage: true });
 
   await page.goto(`${url}/new`);
   await page.locator("input[type=file]").setInputFiles({ name: "bad.bin", mimeType: "application/octet-stream", buffer: Buffer.from([2, 0, 0]) });

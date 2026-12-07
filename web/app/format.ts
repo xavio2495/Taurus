@@ -4,7 +4,7 @@ export const amount = (n: number) =>
   : n === 0 ? "0"
   : Math.abs(n) >= 1000 ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(n)
   : Math.abs(n) >= 1 ? n.toFixed(2)
-  : new Intl.NumberFormat("en-US", { maximumSignificantDigits: 3 }).format(n);
+  : new Intl.NumberFormat("en-US", { maximumSignificantDigits: 4 }).format(n);
 
 export const percent = (fraction: number) =>
   Math.abs(fraction) <= 5e-5 ? "0.00%" : `${fraction > 0 ? "+" : ""}${(fraction * 100).toFixed(Math.abs(fraction) < 0.1 ? 2 : 1)}%`;
