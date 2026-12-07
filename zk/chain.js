@@ -33,9 +33,6 @@ export async function deploy(file, name, args = [], libraries = {}) {
 }
 export const send = async (who, c, functionName, args, value) =>
   wait(await client.writeContract({ account: who, address: c.address, abi: c.abi, functionName, args, value }));
-// puts the message hub's code at a fixed address, so a web build can know it in advance
-export const HUB = "0x000000000000000000000000000000000000bbbb";
-export async function installHub() {
-  await client.setCode({ address: HUB, bytecode: artifact("RelayHub.sol", "RelayHub").deployedBytecode.object });
-}
+// the testnet message hub, present on any fork of testnet
+export const HUB = JSON.parse(readFileSync(new URL("../contracts/deployments/1952.json", import.meta.url))).RelayHub;
 export const read = (c, functionName, args) => client.readContract({ address: c.address, abi: c.abi, functionName, args });

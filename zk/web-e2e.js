@@ -1,6 +1,6 @@
 // The auction page in a headless browser against a local fork: bid in the UI, reveal, settle with
 // settle.js, claim. Needs `npm run build`, `forge build`, anvil at RPC, and a web build made with
-// NEXT_PUBLIC_RPC=<RPC> and NEXT_PUBLIC_HUB=<HUB in chain.js>. Env: RPC, CHAIN_ID, CHROMIUM (browser binary), SHOTS (screenshot folder).
+// NEXT_PUBLIC_RPC=<RPC>. Env: RPC, CHAIN_ID, CHROMIUM (browser binary), SHOTS (screenshot folder).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { createPublicClient, createWalletClient, http, parseEther } from "viem";
 import { chromium } from "playwright-core";
-import { RPC, HUB, client, account, deployer, deploy, installHub, send, read } from "./chain.js";
+import { RPC, HUB, client, account, deployer, deploy, send, read } from "./chain.js";
 import { openOpening, proverPublicKey } from "../web/app/auction/seal.ts";
 import { commitBid, commitmentOf, newOpening, relayAbi, revealBid, routeFor } from "../web/app/auction/bidder.ts";
 
@@ -24,7 +24,6 @@ const server = createServer((req, res) => {
   res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
 }).listen(0);
 
-await installHub();
 const PROVER_SECRET = `0x${"42".repeat(32)}`;
 const verifier = await deploy("ClearingVerifier.sol", "ClearingVerifier");
 const poseidon = await deploy("PoseidonT5.sol", "PoseidonT5");

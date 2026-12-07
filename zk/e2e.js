@@ -1,4 +1,4 @@
-// Both settlement paths against a local chain (anvil, optionally forking X Layer), with settle.js run
+// Both settlement paths against a local fork of X Layer testnet (anvil), with settle.js run
 // as a separate party that only sees the chain. Needs `npm run build`, `forge build` and anvil on :8545.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -8,14 +8,13 @@ import { createWalletClient, createPublicClient, http } from "viem";
 import { deliverToProver } from "../web/app/auction/bidder.ts";
 import { proverPublicKey } from "../web/app/auction/seal.ts";
 import { referenceClearing } from "../circuits/clearing/reference.js";
-import { RPC, HUB, client, account, deployer, deploy, installHub, send, read } from "./chain.js";
+import { RPC, HUB, client, account, deployer, deploy, send, read } from "./chain.js";
 
 const verifier = await deploy("ClearingVerifier.sol", "ClearingVerifier");
 const poseidon = await deploy("PoseidonT5.sol", "PoseidonT5");
 // the test token from the contract tests
 const token = await deploy("OpeningAuction.t.sol", "Token");
 
-await installHub();
 const PROVER_SECRET = generatePrivateKey();
 const publicClient = createPublicClient({ chain: client.chain, transport: http(RPC) });
 
