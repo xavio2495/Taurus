@@ -188,11 +188,15 @@ contract OpeningAuctionTest is Test {
         assertEq(address(auction).balance, 0);
     }
 
-    function test_voidRefundsEverything() public {
+    function test_voidRefundsRevealedBidsInFull() public {
         _commitAll();
         vm.expectRevert(OpeningAuction.WrongPhase.selector);
         auction.claim(0);
-        skip(400);
+        skip(200);
+        for (uint256 i = 0; i < 16; i++) {
+            auction.reveal(i, price[i], qty[i], salt[i]);
+        }
+        skip(200);
         Proof memory p = _proof(".openProof");
         vm.expectRevert(OpeningAuction.WrongPhase.selector);
         _settle(p);
@@ -224,8 +228,8 @@ contract OpeningAuctionTest is Test {
         unfunded.commit{value: 100 * TICK}(1, 100 * TICK);
     }
 
-    // known limit: one actor fills every slot and never reveals. It costs forfeitBps of the deposits,
-    // and only if someone settles the empty auction before voidAt.
+    // known limit: one actor fills every slot and never reveals. It costs forfeitBps of the deposits
+    // whether somebody settles the empty auction or the auction is voided.
     function test_slotSpamCost() public {
         address spammer = address(0xbad);
         uint256 minimum = 100 * TICK;
@@ -242,6 +246,14 @@ contract OpeningAuctionTest is Test {
         skip(300);
         uint256 beforeSettle = vm.snapshotState();
         _settle(_proof(".emptyProof"));
+        _assertSpamCost(spammer, minimum);
+
+        vm.revertToState(beforeSettle);
+        skip(100);
+        _assertSpamCost(spammer, minimum);
+    }
+
+    function _assertSpamCost(address spammer, uint256 minimum) internal {
         for (uint256 i = 0; i < 16; i++) {
             auction.claim(i);
         }
@@ -249,13 +261,7 @@ contract OpeningAuctionTest is Test {
         uint256 cost = 16 * minimum * FORFEIT_BPS / 10_000;
         assertEq(spammer.balance, 16 * minimum - cost);
         assertEq(SELLER.balance, cost);
-
-        vm.revertToState(beforeSettle);
-        skip(100);
-        for (uint256 i = 0; i < 16; i++) {
-            auction.claim(i);
-        }
-        assertEq(spammer.balance, 16 * minimum, "unsettled spam is free");
+        assertEq(address(auction).balance, 0);
     }
 
     function test_erc20Currency() public {

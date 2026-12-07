@@ -19,8 +19,7 @@ interface IERC20 {
 /// Sealed uniform-price auction of `supplyLots` lots of a token among at most 16 bids.
 /// A price is a number of ticks per lot; a deposit is a whole number of ticks.
 /// Known limit: one actor can take all 16 slots with minimum deposits and never open them, which ends the
-/// auction. The price is forfeitBps of 16 * minDepositTicks * tick, paid only
-/// if someone settles the open path before voidAt (anyone can: an empty result needs no secrets), else nothing.
+/// auction. The price is forfeitBps of 16 * minDepositTicks * tick, so set both with this in mind.
 /// Timeline: commit < commitEnd <= sealed settle < proveEnd <= reveal < revealEnd <= open settle < voidAt <= refunds.
 contract OpeningAuction {
     uint256 public constant N = 16;
@@ -169,12 +168,14 @@ contract OpeningAuction {
     }
 
     function _forfeit(uint256 i) internal view returns (uint256) {
-        return settled && (excluded >> i) & 1 == 1
+        bool forfeits = settled ? (excluded >> i) & 1 == 1 : _voided() && !bids[i].revealed;
+        return forfeits
             ? uint256(bids[i].depositTicks) * config.tick * config.forfeitBps / 10_000
             : 0;
     }
 
-    /// Pays bid `i` its tokens and unspent deposit. If nobody settled by voidAt, the whole deposit.
+    /// Pays bid `i` its tokens and unspent deposit. If nobody settled by voidAt, the whole deposit,
+    /// less the forfeit for a bid that was never revealed.
     function claim(uint256 i) external {
         if (!settled && !_voided()) revert WrongPhase();
         Bid storage bid = bids[i];
