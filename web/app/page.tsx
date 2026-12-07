@@ -1,4 +1,5 @@
 import Link from "next/link";
+import gas from "../../contracts/deployments/gas-1952.json";
 import { build } from "../../circuits/rules/rules.js";
 import { ADDRESSES, CONTRACTS, EXPLORER } from "./deployments";
 import { OnChain } from "./on-chain";
@@ -44,6 +45,34 @@ export default function Home() {
       <section className={section}>
         <h2 className={heading}>Rule phase</h2>
         <p className="mt-2">Not deployed. No pool exists, so there is no live phase to show.</p>
+      </section>
+
+      <section className={section}>
+        <h2 className={heading}>Gas</h2>
+        <table className="mt-2 w-full text-left text-sm">
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th className="text-right">Gas</th>
+              <th className="pl-4">Measured as</th>
+            </tr>
+          </thead>
+          <tbody>
+            {gas.rows.map((row) => (
+              <tr key={row.action} className="border-t border-foreground/20">
+                <td className="py-1">
+                  {row.action}
+                  {"staged" in row && " (staged: uploaded in parts)"}
+                </td>
+                <td className="text-right font-mono">{row.gas.toLocaleString("en-US")}</td>
+                <td className="pl-4">{"tx" in row ? "testnet transaction" : "execution gas, testnet fork test"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-sm">
+          Our testnet processor uses less gas than TapeOut on mainnet, so rows that run a circuit are not mainnet costs.
+        </p>
       </section>
 
       <section className={section}>

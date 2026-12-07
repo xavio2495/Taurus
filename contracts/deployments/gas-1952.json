@@ -19,7 +19,8 @@
     {
       "action": "tape out clearing",
       "gas": 89872182,
-      "tx": "0x9f01d80171727886afda4d5407628d545abde6376e8f5fb7a3688eb9bf67b1d2"
+      "tx": "0x9f01d80171727886afda4d5407628d545abde6376e8f5fb7a3688eb9bf67b1d2",
+      "staged": true
     },
     {
       "action": "tape out funding",
@@ -55,6 +56,21 @@
       "action": "deploy PoolSwapTest",
       "gas": 1544929,
       "tx": "0x61afb820af759c9d56788bd45fc87429ad53f672b365621d28bdddecebf7540d"
+    },
+    {
+      "action": "launch a token and open its pool",
+      "gas": 1196707,
+      "tx": "0x6203e42d4a341519d4fd354f6f3afe55c5b44dc437f3b905ccc94ce0d9857ec6"
+    },
+    {
+      "action": "buy through the rule hook",
+      "gas": 323328,
+      "tx": "0xb681133d1194dea5e2a9dca0f22c49cf219a619e3de48b243c2affc3a41940f0"
+    },
+    {
+      "action": "sell through the rule hook",
+      "gas": 261613,
+      "tx": "0x0082573b048513361ee6bfd98f480803dfccd520af13d370546399d4e5c66889"
     },
     {
       "action": "commit a bid",

@@ -1,18 +1,21 @@
 import infra from "../../contracts/deployments/1952.json";
+import launch from "../../contracts/deployments/1952-launch.json";
 
 export const CHAIN_ID: number = 1952; // X Layer testnet
 export const EXPLORER = "https://web3.okx.com/explorer/x-layer-testnet/address/";
 export const ADDRESSES = infra;
+export const LAUNCH = launch;
 
 const circuit = (id: number) => `${infra.Processor} circuit #${id}`;
 
 // null = not deployed
 export const CONTRACTS: [name: string, role: string, address: string | null][] = [
-  ["LaunchFactory", "creates the token and its pool, holds the liquidity position", null],
-  ["LaunchToken", "fixed-supply ERC-20", null],
-  ["RuleHook", "runs the rule on every swap", null],
+  ["LaunchFactory", "creates the token and its pool, holds the liquidity position", launch.LaunchFactory],
+  ["RuleHook", "runs the rule on every swap", launch.RuleHook],
+  ["AuctionDeployer", "creates a launch's opening auction", launch.AuctionDeployer],
+  ["ClearingVerifier", "checks the clearing proof for the factory's auctions", launch.ClearingVerifier],
+  ["Demo auction verifier (identical bytecode)", "used by the standalone demo auction only", infra.ClearingVerifier],
   ["OpeningAuction", "the demo auction: sealed bids, settlement, claims", infra.OpeningAuction],
-  ["ClearingVerifier", "checks the clearing proof", infra.ClearingVerifier],
   ["LaunchBond", "bond on the card's claims", null],
   ["Circuit processor", "our testnet stand-in for TapeOut", infra.Processor],
   ["Honest rule netlist", "example rule, taped out", circuit(infra.honestCircuitId)],
