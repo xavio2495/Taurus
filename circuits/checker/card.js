@@ -1,0 +1,34 @@
+// The plain-language card. Every sentence and its mark come from a check result, none are typed per token.
+import { fields } from "../rules/schema.js";
+
+const pct = (bps) => `${bps / 100}%`;
+const share = (bucket) => `${+(100 * 2 ** (bucket - 40)).toPrecision(3)}% of supply`;
+export function describe({ state, x }) {
+  const f = fields(x);
+  const size = f.amount ? `about ${share(f.amount - 1)} or more` : "dust";
+  return `${f.isSell ? "sell" : "buy"} of ${size} (state ${state}, input 0x${x.toString(16)}: amount bucket ${f.amount}, age bucket ${f.age}, volume bucket ${f.volume})`;
+}
+
+export function card(r) {
+  const lines = [];
+  const add = (ok, text, counterexample) => lines.push({ ok, text, counterexample });
+  add(!r.sellBlocked, r.sellBlocked ? "Some sells are blocked." : "You can always sell.",
+    r.sellBlocked && describe(r.sellBlocked));
+  const max = Math.max(r.maxBuy?.bps ?? 0, r.maxSell?.bps ?? 0);
+  const top = (r.maxSell?.bps ?? 0) >= (r.maxBuy?.bps ?? 0) ? r.maxSell : r.maxBuy;
+  add(max <= 1000, `No allowed swap pays a fee above ${pct(max)}.`, max > 1000 ? describe(top) : null);
+  add(!r.feeRises, r.feeRises ? "The fee can rise after you trade." : "The fee never rises after your swap.",
+    r.feeRises && `after a ${describe(r.feeRises)} at ${pct(r.feeRises.bps)}, a ${describe(r.feeRises.later)} pays ${pct(r.feeRises.later.bps)}`);
+  add(!r.feeVaries, r.feeVaries ? "The fee depends on trade size or direction." : "The fee is the same for every trade size, buying or selling.",
+    r.feeVaries && `${describe({ state: r.feeVaries.state, x: r.feeVaries.x })} vs ${describe({ state: r.feeVaries.state, x: r.feeVaries.y })}`);
+  add(r.freeBuyBucket >= 0, r.freeBuyBucket < 0 ? "Even the smallest buy can be blocked."
+    : r.freeBuyBucket >= 63 ? "Buys are never blocked." : `Any buy under ${share(r.freeBuyBucket)} is always allowed.`);
+  add(!r.stateReadsTrade, r.stateReadsTrade ? "A trade's size or direction can change the rule's phase directly."
+    : "The rule's phase is wired only to age and pool volume.");
+  return lines;
+}
+
+export const render = (r) => [
+  ...card(r).map((l) => `${l.ok ? "PROVED " : "WARNING"} ${l.text}${l.counterexample ? `\n        e.g. ${l.counterexample}` : ""}`),
+  `Checked ${r.cases.toLocaleString("en-US")} cases (${r.states.length} reachable states, every input). Rule: ${r.nand} NAND, ${r.latches} LATCH.`,
+].join("\n");

@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { check } from "./check.js";
+import { card, render } from "./card.js";
+import { build } from "../rules/rules.js";
+import { fields } from "../rules/schema.js";
+import { C } from "../lib/index.js";
+
+test("honest rule: every line proved", () => {
+  const r = check(build().bytes);
+  assert.ok(card(r).every((l) => l.ok), render(r));
+  assert.deepEqual(r.states, [0, 1, 3, 7]);
+  assert.equal(r.cases, 4 * 2 ** 18);
+  assert.equal(r.maxSell.bps, 300);
+  assert.equal(r.freeBuyBucket, 33);
+});
+
+test("trap rule: red, with the trapping input", () => {
+  const r = check(build(true).bytes);
+  assert.equal(r.maxSell.bps, 9000);
+  const f = fields(r.feeRises.later.x);
+  assert.ok(f.isSell && f.amount >= 31 && r.feeRises.later.bps === 9000);
+  assert.equal(card(r).filter((l) => !l.ok).length, 3);
+});
+
+test("a rule that blocks sells is caught", () => {
+  const c = new C(18), [isSell] = c.inputs(1);
+  const r = check(c.finalize([c.not(isSell), 0, 0, 0]).bytes);
+  assert.equal(r.sellBlocked.x & 1, 1);
+});
+
+test("malformed or oversized netlists are refused", () => {
+  const good = build().bytes;
+  assert.throws(() => check(good.subarray(0, good.length - 1)), /truncated/);
+  assert.throws(() => check(Uint8Array.from([2, 0, 0, 0])), /opcode/);
+});

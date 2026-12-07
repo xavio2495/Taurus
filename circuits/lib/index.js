@@ -80,13 +80,17 @@ class C {
 }
 
 // ---- decode + evaluate the emitted bytes (independent of the builder) ----
-function decode(buf, nIn) {
+function decode(buf, nIn) { // buf may be untrusted chain data: accepts a Buffer or Uint8Array, throws on anything malformed
   const els = []; let p = 0;
-  while (p < buf.length) { const op = buf[p];
-    if (op === 0) { const a = buf.readUIntBE(p + 1, 3), b = buf.readUIntBE(p + 4, 3); const self = 2 + nIn + els.length;
-      if (a >= self || b >= self) throw new Error("forward NAND ref"); els.push({ op, a, b }); p += 7; }
-    else if (op === 1) { els.push({ op, d: buf.readUIntBE(p + 1, 3) }); p += 4; }
-    else throw new Error("opcode " + op); }
+  const u24 = (i) => buf[i] * 65536 + buf[i + 1] * 256 + buf[i + 2];
+  while (p < buf.length) { const op = buf[p], len = op === 0 ? 7 : op === 1 ? 4 : 0;
+    if (!len) throw new Error("opcode " + op);
+    if (p + len > buf.length) throw new Error("truncated record");
+    if (op === 0) { const a = u24(p + 1), b = u24(p + 4), self = 2 + nIn + els.length;
+      if (a >= self || b >= self) throw new Error("forward NAND ref"); els.push({ op, a, b }); }
+    else els.push({ op, d: u24(p + 1) });
+    p += len; }
+  if (els.some((e) => e.op === 1 && e.d >= 2 + nIn + els.length)) throw new Error("latch ref out of range");
   return els;
 }
 // bit-sliced beat: inp[i], st[k] are Int32Array(W) lane words; returns {out:[Int32Array], ns:[Int32Array]}
