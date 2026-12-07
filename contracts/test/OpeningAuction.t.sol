@@ -224,6 +224,40 @@ contract OpeningAuctionTest is Test {
         unfunded.commit{value: 100 * TICK}(1, 100 * TICK);
     }
 
+    // known limit: one actor fills every slot and never reveals. It costs forfeitBps of the deposits,
+    // and only if someone settles the empty auction before voidAt.
+    function test_slotSpamCost() public {
+        address spammer = address(0xbad);
+        uint256 minimum = 100 * TICK;
+        vm.deal(spammer, 16 * minimum);
+        vm.startPrank(spammer);
+        for (uint256 i = 0; i < 16; i++) {
+            auction.commit{value: minimum}(i + 1, minimum);
+        }
+        vm.stopPrank();
+        vm.deal(address(this), minimum);
+        vm.expectRevert(OpeningAuction.Full.selector);
+        auction.commit{value: minimum}(99, minimum);
+
+        skip(300);
+        uint256 beforeSettle = vm.snapshotState();
+        _settle(_proof(".emptyProof"));
+        for (uint256 i = 0; i < 16; i++) {
+            auction.claim(i);
+        }
+        auction.withdraw();
+        uint256 cost = 16 * minimum * FORFEIT_BPS / 10_000;
+        assertEq(spammer.balance, 16 * minimum - cost);
+        assertEq(SELLER.balance, cost);
+
+        vm.revertToState(beforeSettle);
+        skip(100);
+        for (uint256 i = 0; i < 16; i++) {
+            auction.claim(i);
+        }
+        assertEq(spammer.balance, 16 * minimum, "unsettled spam is free");
+    }
+
     function test_erc20Currency() public {
         Token usd = new Token();
         auction = new OpeningAuction(_config(address(usd)));

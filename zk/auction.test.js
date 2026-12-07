@@ -63,4 +63,20 @@ test("circuit result matches the reference on random auctions", async () => {
   }
 });
 
+// an empty or excluded slot (commit = 0) gets nothing, whatever the prover feeds it
+test("a slot without a commitment is never allocated, even with a hostile witness", async () => {
+  const input = witnessInput({ bids: [{ price: 200, qty: 10, deposit: 2000, salt: 1n, bidder: 1n }], reserve: 100, supply: 4000 });
+  for (let i = 1; i < N; i++) {
+    input.price[i] = String(2 ** W - 1);
+    input.qty[i] = String(2 ** Q - 1);
+    input.bidder[i] = "7";
+  }
+  // every other slot also claims the largest deposit
+  input.deposits = [String(BigInt(input.deposits[0]) | ((1n << 240n) - (1n << 20n))), String((1n << 80n) - 1n)];
+  const w = { type: "mem" };
+  await snarkjs.wtns.calculate(input, wasm, w);
+  const [, result] = await snarkjs.wtns.exportJson(w);
+  assert.equal(result, packResult({ price: 200, alloc: [10, ...Array(N - 1).fill(0)] }));
+});
+
 test.after(async () => (await globalThis.curve_bn128?.terminate()));

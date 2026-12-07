@@ -20,6 +20,8 @@ const fixture = {
   commitment: bids.map((b) => String(commitment(b))),
   sealedProof: await prove({ bids, reserve, supply }),
   openProof: await prove({ bids: revealedOnly, reserve, supply }),
+  // nothing revealed at all: needs no secrets, so anyone can make it
+  emptyProof: await prove({ bids: [], reserve, supply }),
 };
 const dir = new URL("../contracts/test/generated/", import.meta.url).pathname;
 mkdirSync(dir, { recursive: true });
