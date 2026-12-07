@@ -69,6 +69,12 @@ test("402, pay, 200; replay and underpayment refused; no charge without a result
     assert.equal(broke.body.error, "insufficient_funds");
     assert.equal((await fetch(url(0), { headers: { "PAYMENT-SIGNATURE": "!!" } })).status, 400);
 
+    // HEAD names the price and takes nothing, even with a good payment attached
+    const head = await fetch(url(0), { method: "HEAD", headers: { "PAYMENT-SIGNATURE": paid.payment } });
+    assert.equal(head.status, 402);
+    assert.ok(head.headers.get("PAYMENT-REQUIRED"));
+    assert.equal(await balance(), 10000n);
+
     // no result, no charge
     const none = await payCheck(url(7), { account: payer, token });
     assert.equal(none.status, 503);

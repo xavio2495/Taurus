@@ -91,13 +91,14 @@ export function createCheckServer({ check, client, wallet, token, tokenName, pay
   async function handle(req) {
     const url = new URL(req.url, "http://x");
     if (url.pathname === "/health") return { status: 200, body: { ok: true } };
-    const match = req.method === "GET" && url.pathname.match(/^\/check\/(\d{1,12})$/);
+    const match = (req.method === "GET" || req.method === "HEAD") && url.pathname.match(/^\/check\/(\d{1,12})$/);
     if (!match) return { status: 404, body: { error: "GET /check/<launch id>" } };
     const resource = { url: `${publicUrl ?? `http://${req.headers.host}`}${url.pathname}`, description: "Check of a Taurus launch's trading rule", mimeType: "application/json" };
     const required = (error, extra = {}) => ({
       status: 402, body: { error }, headers: { "PAYMENT-REQUIRED": encode({ x402Version: 2, error, resource, accepts: [requirements] }), ...extra },
     });
-    const header = req.headers["payment-signature"];
+    // HEAD only asks the price: it has no body to deliver, so it must never take a payment
+    const header = req.method === "HEAD" ? undefined : req.headers["payment-signature"];
     if (!header) return required("PAYMENT-SIGNATURE header is required");
 
     let p;
