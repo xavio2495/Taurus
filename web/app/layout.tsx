@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Taurus (testnet demo)",
+  title: "Taurus (Testnet)",
   description: "Token launch rules your browser checks on every input.",
 };
 

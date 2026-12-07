@@ -2,13 +2,13 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { Auction } from "./auction";
 
-export const metadata: Metadata = { title: "Opening auction · Taurus (testnet demo)" };
+export const metadata: Metadata = { title: "Opening auction · Taurus (Testnet)" };
 
 export default function Page() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
       <p className="rounded border border-foreground/30 px-3 py-2 text-sm">
-        <strong>Testnet.</strong> Demo only: nothing here has value.
+        <strong>Testnet</strong>
       </p>
       <h1 className="mt-6 text-3xl font-semibold">Opening auction</h1>
       <p className="mt-2">
