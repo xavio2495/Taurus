@@ -12,5 +12,8 @@
     "poseidon-lite": "^0.3.0",
     "snarkjs": "^0.7.6",
     "viem": "^2.58.10"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
   }
 }
