@@ -186,6 +186,7 @@ export function NewLaunch({ honest }: { honest: string }) {
             }}
           />
         </label>
+        <p className="text-sm">Rules are limited to {MAX_RECORDS.toLocaleString("en-US")} gates, so a rule always fits in one tape-out transaction.</p>
         {ruleError && <p role="alert" className={`break-words ${red}`}>{ruleError}</p>}
       </section>
 
@@ -215,6 +216,7 @@ export function NewLaunch({ honest }: { honest: string }) {
           <label><input type="radio" name="open" checked={!withAuction} onChange={() => setWithAuction(false)} /> Pool only</label>
           <label><input type="radio" name="open" checked={withAuction} onChange={() => setWithAuction(true)} /> Sealed opening auction</label>
         </fieldset>
+        <p className="text-sm">Pool-only launches are priced in OKB. An opening auction can also be priced in test USDT0.</p>
         {!withAuction ? (
           <label className="block">Starting price: tokens per 1 OKB<input name="price" className={input} inputMode="decimal" defaultValue="1000000" required /></label>
         ) : (
