@@ -2,16 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  createWalletClient, custom, defineChain, formatUnits, parseAbi, parseUnits,
-  type Address, type EIP1193Provider,
+  formatUnits, parseAbi, parseUnits,
+  type Address,
 } from "viem";
 import { card } from "../../../circuits/checker/card.js";
 import { check } from "../../../circuits/checker/check.js";
-import { fetchRule } from "../../../circuits/checker/chain.js";
-import { RPC, client, factoryAbi, tokenAbi } from "../chain";
-import { ADDRESSES, CHAIN_ID, EXPLORER, LAUNCH } from "../deployments";
+import { fetchRule, fetchStatus } from "../../../circuits/checker/chain.js";
+import { CHECK_RPCS, client, factoryAbi, tokenAbi } from "../chain";
+import { ADDRESSES, EXPLORER, LAUNCH } from "../deployments";
 import { Lines } from "../rule-card";
+import { Bonds } from "./bonds";
 import { deltas, routerAbi, ruleDenied, swapArgs } from "./swap";
+import { connect, margin, retry } from "./wallet";
 
 const NATIVE = "0x0000000000000000000000000000000000000000";
 const factory = LAUNCH.LaunchFactory as Address;
@@ -21,13 +23,6 @@ const stateViewAbi = parseAbi(["function getSlot0(bytes32) view returns (uint160
 const hookAbi = parseAbi([
   "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
 ]);
-const chain = defineChain({
-  id: CHAIN_ID,
-  name: "Testnet",
-  nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 },
-  rpcUrls: { default: { http: [RPC] } },
-});
-
 const input = "mt-1 block w-full rounded border border-foreground/30 bg-background px-3 py-2";
 const button = "rounded border border-foreground/40 px-4 py-2 font-medium disabled:opacity-50";
 const red = "text-red-700 dark:text-red-400";
@@ -54,7 +49,7 @@ async function readInfo(id: bigint): Promise<Info> {
 
 async function readRule(id: bigint): Promise<Rule> {
   // throws if the bytes on the processor are not the ones the factory recorded
-  const rule = await fetchRule(RPC, factory, id);
+  const rule = await fetchRule(CHECK_RPCS, factory, id);
   return { r: check(rule.bytes), sha: rule.sha, circuit: String(rule.circuitId) };
 }
 
@@ -110,8 +105,33 @@ export function Launch() {
       </section>
 
       {/* the trade form only exists once the rule's lines are on screen above it */}
+      {rule && id !== undefined && <Bonds launchId={id} circuitId={BigInt(rule.circuit)} r={rule.r} />}
+      {rule && <Status />}
       {info && rule && <Trade info={info} warnings={warnings(rule.r)} />}
     </>
+  );
+}
+
+// what around this launch could still change, which the rule check says nothing about
+function Status() {
+  const [parts, setParts] = useState<Awaited<ReturnType<typeof fetchStatus>> | "error">();
+  useEffect(() => {
+    fetchStatus(CHECK_RPCS, factory, ADDRESSES.RelayHub).then(setParts, () => setParts("error"));
+  }, []);
+  return (
+    <section className="mt-8">
+      <h2 className="text-xl font-semibold">What can still change</h2>
+      {!parts && <p className="mt-2">Reading the contracts around this launch…</p>}
+      {parts === "error" && <p className={`mt-2 ${red}`}>Could not read this, so assume it can change.</p>}
+      <ul className="mt-2 space-y-1 text-sm">
+        {Array.isArray(parts) &&
+          parts.map((p) => (
+            <li key={p.name} className={`break-words ${p.warn ? red : ""}`}>
+              <strong>{p.warn ? "Warning: " : ""}{p.name}:</strong> {p.text}
+            </li>
+          ))}
+      </ul>
+    </section>
   );
 }
 
@@ -153,13 +173,9 @@ function Trade({ info, warnings }: { info: Info; warnings: number }) {
     setError("");
     setNote("");
     try {
-      const eth = (window as unknown as { ethereum?: EIP1193Provider }).ethereum;
-      if (!eth) throw new Error("No wallet found in this browser.");
-      const anyWallet = createWalletClient({ chain, transport: custom(eth) });
-      const [from] = await anyWallet.requestAddresses();
-      if ((await anyWallet.getChainId()) !== CHAIN_ID) await anyWallet.switchChain({ id: CHAIN_ID });
+      const wallet = await connect();
+      const from = wallet.account.address;
       setAccount(from);
-      const wallet = createWalletClient({ account: from, chain, transport: custom(eth) });
 
       const amount = parseUnits(text, spend.decimals);
       if (amount <= BigInt(0)) throw new Error("Enter an amount.");
@@ -182,25 +198,17 @@ function Trade({ info, warnings }: { info: Info; warnings: number }) {
       }
 
       const call = { address: router, abi: routerAbi, functionName: "swap", args, value, account: from } as const;
-      // The public RPC's nodes can be a few seconds apart: right after an approval one may not see it yet.
-      const simulate = async (tries: number): Promise<[bigint, bigint]> => {
-        try {
-          const { result } = await client.simulateContract(call);
-          return [result, await client.estimateContractGas(call)];
-        } catch (e) {
-          if (tries <= 1 || ruleDenied(e)) throw e;
-          await new Promise((done) => setTimeout(done, 2000));
-          return simulate(tries - 1);
-        }
-      };
-      const [result, gas] = await simulate(approved ? 8 : 1);
+      const [result, gas] = await retry(
+        async () => [(await client.simulateContract(call)).result, await client.estimateContractGas(call)] as const,
+        approved ? 8 : 1,
+        ruleDenied,
+      );
       const d = deltas(result);
       const [paid, got] = zeroForOne ? [-d.amount0, d.amount1] : [-d.amount1, d.amount0];
       const outcome = `${formatUnits(got, get.decimals)} ${get.symbol} for ${formatUnits(paid, spend.decimals)} ${spend.symbol}, after the rule's fee`;
       if (!send) return setNote(`Right now you would get ${outcome}.`);
 
-      // the gas is passed on so the wallet does not estimate again on a node that is behind
-      const hash = await wallet.writeContract({ ...call, account: wallet.account, gas: (gas * BigInt(12)) / BigInt(10) });
+      const hash = await wallet.writeContract({ ...call, account: wallet.account, gas: margin(gas) });
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`The swap failed: ${hash}`);
       setNote(`Done, about ${outcome}. Transaction ${hash}`);

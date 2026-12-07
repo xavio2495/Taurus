@@ -1,6 +1,8 @@
 import { createPublicClient, http, parseAbi } from "viem";
 
 export const RPC = process.env.NEXT_PUBLIC_RPC ?? "https://testrpc.xlayer.tech";
+// the checks read through two independent nodes and stop if they disagree
+export const CHECK_RPCS = process.env.NEXT_PUBLIC_RPC ?? `${RPC},https://xlayer-testnet.drpc.org`;
 // the public testnet RPC refuses batches of more than 10 calls
 export const client = createPublicClient({ transport: http(RPC, { batch: { batchSize: 10 }, retryCount: 2 }) });
 export const processorAbi = parseAbi([

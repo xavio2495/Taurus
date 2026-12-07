@@ -66,13 +66,13 @@ export default function Home() {
                   {"staged" in row && " (staged: uploaded in parts)"}
                 </td>
                 <td className="text-right font-mono">{row.gas.toLocaleString("en-US")}</td>
-                <td className="pl-4">{"tx" in row ? "testnet transaction" : "execution gas, testnet fork test"}</td>
+                <td className="pl-4">{"tx" in row ? "testnet transaction" : row.source}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <p className="mt-2 text-sm">
-          Our testnet processor uses less gas than TapeOut on mainnet, so rows that run a circuit are not mainnet costs.
+          Rows from tests are execution gas only. Our testnet processor uses less gas than TapeOut on mainnet, so rows that run a circuit are not mainnet costs.
         </p>
       </section>
 
