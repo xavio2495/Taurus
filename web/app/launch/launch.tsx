@@ -15,17 +15,21 @@ import { ADDRESSES, LAUNCH } from "../deployments";
 import { Auction } from "../auction/auction";
 import { readMetadata, type Metadata } from "../metadata";
 import { Lines } from "../rule-card";
+import { contractsCanChange } from "../badge";
 import { Stamp } from "../stamp";
+import { inText, ticker, tokenName } from "../text";
 import { Bonds } from "./bonds";
 import { History, Market } from "./market";
-import { deltas, routerAbi, ruleDenied, swapArgs } from "./swap";
+import { readPrice, simulate, worse } from "./quote";
+import { routerAbi, ruleDenied } from "./swap";
 import { connect, margin, retry, within } from "./wallet";
 
 const NATIVE = "0x0000000000000000000000000000000000000000";
+/** the price moved past the tolerance between the quote and the signature */
+class Moved extends Error {}
 const factory = LAUNCH.LaunchFactory as Address;
 const hook = LAUNCH.RuleHook as Address;
 const router = ADDRESSES.PoolSwapTest as Address;
-const stateViewAbi = parseAbi(["function getSlot0(bytes32) view returns (uint160, int24, uint24, uint24)"]);
 const hookAbi = parseAbi([
   "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
 ]);
@@ -48,7 +52,8 @@ async function readInfo(id: bigint): Promise<Info> {
     native ? "OKB" : read(l.quote, "symbol"),
     native ? 18 : client.readContract({ address: l.quote, abi: tokenAbi, functionName: "decimals" }),
   ]);
-  return { ...l, name, symbol, quoteSymbol, quoteDecimals };
+  // the quote is one of the factory's own currencies; the token's two strings are the creator's
+  return { ...l, name: tokenName(name), symbol: ticker(symbol), quoteSymbol: ticker(quoteSymbol), quoteDecimals };
 }
 
 async function readRule(id: bigint): Promise<Rule> {
@@ -63,6 +68,7 @@ export function Launch() {
   const [rule, setRule] = useState<Rule>();
   const [error, setError] = useState("");
   const [metadata, setMetadata] = useState<Metadata | null>(null);
+  const [canChange, setCanChange] = useState<boolean | null>();
 
   // read in the browser so the page stays a static file
   useEffect(() => {
@@ -79,11 +85,13 @@ export function Launch() {
       within(readInfo(n)).then(setInfo, fail("Could not read this launch"));
       within(readRule(n)).then(setRule, refused);
       readMetadata(n).then(setMetadata);
+      contractsCanChange().then(setCanChange);
     });
     return () => clearTimeout(timer);
   }, []);
 
-  const warned = rule ? card(rule.r).filter((l) => !l.ok).map((l) => l.text) : [];
+  const lines = rule ? card(rule.r).filter((l) => !l.ok).map((l) => l.text) : [];
+  const warned = canChange ? ["The code around this rule can still be changed (see What can still change).", ...lines] : lines;
 
   return (
     <>
@@ -102,7 +110,7 @@ export function Launch() {
                     // open when there is something to read before buying
                     <details open={warned.length > 0}>
                       <summary className="mt-2 flex cursor-pointer flex-wrap items-center gap-2">
-                        <Stamp warnings={warned.length} /> <span className="text-sm underline">See every line</span>
+                        <Stamp warnings={lines.length} canChange={canChange} /> <span className="text-sm underline">See every line</span>
                       </summary>
                       <p className="mt-2 text-sm text-muted-foreground">
                         Circuit #{rule.circuit}, read from the testnet processor; its bytes match the factory&apos;s record.
@@ -162,10 +170,13 @@ function Status() {
   );
 }
 
+type Quote = { order: string; sqrtPrice: bigint; paid: bigint; got: bigint };
+
 function Trade({ info, warned }: { info: Info; warned: string[] }) {
   const [buy, setBuy] = useState(true);
   const [text, setText] = useState("");
   const [account, setAccount] = useState<Address>();
+  const [quoted, setQuoted] = useState<Quote>();
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -173,10 +184,21 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
 
   if (!open) return <p className="border p-4">The pool is not open yet: this token starts with a sealed auction.</p>;
 
-  const spend = buy ? { symbol: info.quoteSymbol, decimals: info.quoteDecimals } : { symbol: info.symbol, decimals: 18 };
-  const get = buy ? { symbol: info.symbol, decimals: 18 } : { symbol: info.quoteSymbol, decimals: info.quoteDecimals };
+  const mine = { symbol: inText(info.symbol), decimals: 18 };
+  const theirs = { symbol: info.quoteSymbol, decimals: info.quoteDecimals };
+  const [spend, get] = buy ? [theirs, mine] : [mine, theirs];
+  const key = `${buy}:${text}`;
+  const shown = quoted?.order === key ? quoted : undefined;
+  const money = (v: bigint, unit: { symbol: string; decimals: number }) => `${formatUnits(v, unit.decimals)} ${unit.symbol}`;
+  const change = (next: () => void) => {
+    next();
+    setQuoted(undefined);
+    setNote("");
+    setError("");
+  };
 
-  async function run(send: boolean) {
+  // first click: read what the trade would do and show it. Second click: sign exactly that.
+  async function run() {
     setBusy(true);
     setError("");
     setNote("");
@@ -184,55 +206,71 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
       const wallet = await connect();
       const from = wallet.account.address;
       setAccount(from);
-
       const amount = parseUnits(text, spend.decimals);
       if (amount <= BigInt(0)) throw new Error("Enter an amount.");
-      const [sqrtPrice] = await client.readContract({
-        address: ADDRESSES.StateView as Address, abi: stateViewAbi, functionName: "getSlot0", args: [info.poolId],
-      });
-      const { args, zeroForOne } = swapArgs(info.token, info.quote, hook, buy, amount, sqrtPrice);
-      const pay = buy ? info.quote : info.token;
-      const value = pay === NATIVE ? amount : BigInt(0);
+      const order = { token: info.token, quote: info.quote, hook, poolId: info.poolId, buy, amount, from };
 
-      let approved = false;
-      if (pay !== NATIVE) {
-        const allowed = await client.readContract({ address: pay, abi: tokenAbi, functionName: "allowance", args: [from, router] });
+      if (!shown) {
+        const sqrtPrice = await readPrice(info.poolId);
+        const { paid, got } = await simulate(order, sqrtPrice);
+        return setQuoted({ order: key, sqrtPrice, paid, got });
+      }
+
+      // the price limit is the shown quote's, so the pool cannot fill far from what was on screen
+      const again = async () => {
+        // a price already past the shown limit makes the pool revert, which is the same news
+        const now = await simulate(order, shown.sqrtPrice).catch((e) => {
+          if (ruleDenied(e)) throw e;
+          return null;
+        });
+        if (!now || now.paid === BigInt(0) || worse(shown, now)) {
+          const sqrtPrice = await readPrice(info.poolId);
+          const fresh = await simulate(order, sqrtPrice);
+          setQuoted({ order: key, sqrtPrice, paid: fresh.paid, got: fresh.got });
+          throw new Moved();
+        }
+        return now;
+      };
+      let now = await again();
+
+      if (now.pay !== NATIVE) {
+        const allowed = await client.readContract({ address: now.pay, abi: tokenAbi, functionName: "allowance", args: [from, router] });
         if (allowed < amount) {
           // exact amount, never unlimited
-          const hash = await wallet.writeContract({ address: pay, abi: tokenAbi, functionName: "approve", args: [router, amount] });
+          const hash = await wallet.writeContract({ address: now.pay, abi: tokenAbi, functionName: "approve", args: [router, amount] });
           await client.waitForTransactionReceipt({ hash });
-          approved = true;
+          now = await again();
         }
       }
 
-      const call = { address: router, abi: routerAbi, functionName: "swap", args, value, account: from } as const;
-      const [result, gas] = await retry(
-        async () => [(await client.simulateContract(call)).result, await client.estimateContractGas(call)] as const,
-        approved ? 8 : 1,
-        ruleDenied,
-      );
-      const d = deltas(result);
-      const [paid, got] = zeroForOne ? [-d.amount0, d.amount1] : [-d.amount1, d.amount0];
-      const outcome = `${formatUnits(got, get.decimals)} ${get.symbol} for ${formatUnits(paid, spend.decimals)} ${spend.symbol}, after the rule's fee`;
-      if (!send) return setNote(`Right now you would get ${outcome}.`);
-
-      const hash = await wallet.writeContract({ ...call, account: wallet.account, gas: margin(gas) });
+      const call = { address: router, abi: routerAbi, functionName: "swap", args: now.args, value: now.pay === NATIVE ? amount : BigInt(0) } as const;
+      // waits for a node that has not seen the approval yet
+      const gas = await retry(() => client.estimateContractGas({ ...call, account: from }), 8, ruleDenied);
+      const hash = await wallet.writeContract({ ...call, gas: margin(gas) });
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`The swap failed: ${hash}`);
-      setNote(`Done, about ${outcome}. Transaction ${hash}`);
+      setQuoted(undefined);
+      setNote(`Done, about ${money(now.got, get)} for ${money(now.paid, spend)}, after the rule's fee. Transaction ${hash}`);
     } catch (e) {
       setError(
-        ruleDenied(e)
-          ? "The rule refused this trade, for example a buy above the current cap."
-          : (e as Error).message.split("\n").slice(0, 3).join(" "),
+        e instanceof Moved
+          ? "The price moved more than 5% since the figure you saw. Nothing was sent; check the new figure."
+          : ruleDenied(e)
+            ? "The rule refused this trade, for example a buy above the current cap."
+            : (e as Error).message.split("\n").slice(0, 3).join(" "),
       );
     } finally {
       setBusy(false);
     }
   }
 
+  let wanted = BigInt(0);
+  try {
+    wanted = parseUnits(text || "0", spend.decimals);
+  } catch {}
+
   return (
-    <form className="space-y-3 border p-4" onSubmit={(e) => { e.preventDefault(); run(true); }}>
+    <form className="space-y-3 border p-4" onSubmit={(e) => { e.preventDefault(); run(); }}>
       <h2 className="text-lg font-semibold">Trade</h2>
       {warned.length > 0 && (
         <div role="alert" className={`font-medium ${red}`}>
@@ -246,19 +284,29 @@ function Trade({ info, warned }: { info: Info; warned: string[] }) {
       )}
       <fieldset className="flex gap-4">
         <legend className="sr-only">Direction</legend>
-        <label><input type="radio" checked={buy} onChange={() => { setBuy(true); setNote(""); }} /> Buy</label>
-        <label><input type="radio" checked={!buy} onChange={() => { setBuy(false); setNote(""); }} /> Sell</label>
+        <label><input type="radio" checked={buy} onChange={() => change(() => setBuy(true))} /> Buy</label>
+        <label><input type="radio" checked={!buy} onChange={() => change(() => setBuy(false))} /> Sell</label>
       </fieldset>
       <label className="block">
-        Amount to spend ({spend.symbol})
-        <Input  inputMode="decimal" required value={text} onChange={(e) => { setText(e.target.value); setNote(""); }} />
+        Amount to spend (<bdi>{spend.symbol}</bdi>)
+        <Input inputMode="decimal" required value={text} onChange={(e) => change(() => setText(e.target.value))} />
       </label>
-      <div className="flex gap-3">
-        <Button type="button" size="lg" variant="outline" disabled={busy || !text} onClick={() => run(false)}>Preview</Button>
-        <Button type="submit" size="lg" disabled={busy || !text}>{buy ? "Buy" : "Sell"}</Button>
-      </div>
+      {shown && (
+        <div role="region" aria-label="Quote" className="border p-3 text-sm">
+          <p className="text-base font-semibold break-words">You get about {money(shown.got, get)}</p>
+          <p className="break-words">for {money(shown.paid, spend)}, after the rule&apos;s fee.</p>
+          {shown.paid < wanted && (
+            <p className={`mt-1 font-medium ${red}`}>
+              Partial fill: only {money(shown.paid, spend)} of {money(wanted, spend)} would be spent, because the price limit stops there.
+            </p>
+          )}
+        </div>
+      )}
+      <Button type="submit" size="lg" disabled={busy || !text}>
+        {shown ? `Confirm ${buy ? "buy" : "sell"}` : buy ? "Buy" : "Sell"}
+      </Button>
       <p className="text-sm opacity-70">
-        Uses the Uniswap v4 test router and stops if the pool price moves more than 5%.
+        You see the figure before anything is signed. Uses the Uniswap v4 test router and refuses if the price moves more than 5%.
         {account && ` Wallet ${account.slice(0, 6)}…${account.slice(-4)}.`}
       </p>
       {error && <p role="alert" className={`break-words ${red}`}>{error}</p>}

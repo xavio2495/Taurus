@@ -1,5 +1,7 @@
 // What a launcher types, turned into contract arguments, with the factory's limits checked in plain words first.
 import { formatUnits, parseUnits } from "viem";
+import { CLAIMS } from "../../../circuits/checker/card.js";
+import { KINDS } from "../../../circuits/checker/refute.js";
 
 /** A rule file: hex text (with or without 0x) or the raw netlist bytes. */
 export function ruleBytes(file: Uint8Array): Uint8Array {
@@ -73,15 +75,13 @@ export function provedClaims(r: {
   sellBlocked: unknown; feeRises: unknown; freeBuyBucket: number; maxBuy: { bps: number } | null; maxSell: { bps: number } | null;
 }) {
   const fee = Math.max(r.maxBuy?.bps ?? 0, r.maxSell?.bps ?? 0);
-  const claims: { kind: number; param: number; text: string }[] = [];
-  if (!r.sellBlocked) claims.push({ kind: 0, param: 0, text: "You can always sell." });
-  if (fee <= 1000) claims.push({ kind: 1, param: fee, text: `No allowed swap pays a fee above ${fee / 100}%.` });
-  if (!r.feeRises) claims.push({ kind: 2, param: 0, text: "The fee never rises after your swap." });
-  if (r.freeBuyBucket >= 0) {
-    const share = +(100 * 2 ** (r.freeBuyBucket - 40)).toPrecision(3);
-    const text = r.freeBuyBucket >= 63 ? "Buys are never blocked." : `A buy under ${share}% of supply in a single swap is never blocked.`;
-    claims.push({ kind: 3, param: r.freeBuyBucket, text });
-  }
+  // offered only when the checker found no input against it; the sentence is the card's own
+  const offer = (kind: number, param: number) => ({ kind, param, text: CLAIMS[KINDS[kind] as keyof typeof CLAIMS](param) });
+  const claims: ReturnType<typeof offer>[] = [];
+  if (!r.sellBlocked) claims.push(offer(0, 0));
+  if (fee <= 1000) claims.push(offer(1, fee));
+  if (!r.feeRises) claims.push(offer(2, 0));
+  if (r.freeBuyBucket >= 0) claims.push(offer(3, r.freeBuyBucket));
   return claims;
 }
 

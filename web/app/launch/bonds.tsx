@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { encodeAbiParameters, formatUnits, keccak256, parseAbi, toHex, type Address, type Hex } from "viem";
+import { CLAIMS } from "../../../circuits/checker/card.js";
 import { fetchBonds } from "../../../circuits/checker/chain.js";
 import { check } from "../../../circuits/checker/check.js";
 import { counterexample } from "../../../circuits/checker/refute.js";
@@ -24,13 +25,6 @@ const red = "text-warn";
 type Result = ReturnType<typeof check>;
 type Found = NonNullable<ReturnType<typeof counterexample>>;
 type Bond = Awaited<ReturnType<typeof fetchBonds>>[number] & { money: string };
-
-const SENTENCES: Record<string, (param: number) => string> = {
-  AlwaysSell: () => "You can always sell.",
-  MaxFee: (p) => `No allowed swap pays a fee above ${p / 100}%.`,
-  FeeNeverRises: () => "The fee never rises after your swap.",
-  FreeBuy: (p) => `Any buy under ${+(100 * 2 ** (p - 40)).toPrecision(3)}% of supply is always allowed.`,
-};
 
 async function read(launchId: bigint): Promise<Bond[]> {
   const bonds = await fetchBonds(CHECK_RPCS, bondContract, launchId);
@@ -140,7 +134,7 @@ export function Bonds({ launchId, circuitId, r }: { launchId: bigint; circuitId:
             return (
               <li key={b.id} className="border p-4">
                 <p>
-                  <strong>{b.money}</strong> on “{SENTENCES[b.kind](b.param)}”
+                  <strong>{b.money}</strong> on “{CLAIMS[b.kind as keyof typeof CLAIMS](b.param)}”
                 </p>
                 <p className="text-sm">
                   {b.closed

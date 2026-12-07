@@ -3,6 +3,7 @@
 import { hexToBytes, parseAbi, type Address } from "viem";
 import { client } from "./chain";
 import { LAUNCH } from "./deployments";
+import { smallWebp } from "./webp";
 
 const abi = parseAbi([
   "function get(uint256 launchId) view returns (bool isSet, string description, bytes image, string website, string x)",
@@ -31,8 +32,8 @@ export function readMetadata(launchId: number | bigint): Promise<Metadata | null
         if (!isSet) return null;
         const bytes = hexToBytes(image) as Uint8Array<ArrayBuffer>;
         return {
-          description,
-          image: bytes.length ? URL.createObjectURL(new Blob([bytes], { type: "image/webp" })) : undefined,
+          description: description.replace(/\p{Cf}/gu, ""),
+          image: smallWebp(bytes) ? URL.createObjectURL(new Blob([bytes], { type: "image/webp" })) : undefined,
           links: [...link(website), ...link(x)],
         };
       })

@@ -49,7 +49,8 @@ async function tradeRun(page, open) {
     await page.getByRole("radio", { name: side }).check();
     await page.getByLabel(/Amount to spend/).fill(amount);
     const before = sent.length;
-    await page.getByRole("button", { name: side }).click();
+    await page.getByRole("button", { name: side, exact: true }).click();
+    await page.getByRole("button", { name: `Confirm ${side.toLowerCase()}` }).click({ timeout: 60_000 });
     const outcome = page.getByRole("status").filter({ hasText: "Done" }).or(page.locator("form [role=alert]").last());
     await outcome.filter({ hasText: /Done|refused|Error|error|fail|revert/ }).first().waitFor({ timeout: 120_000 });
     const text = await outcome.first().textContent();

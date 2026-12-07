@@ -8,6 +8,7 @@ import { RPC } from "../chain";
 import { ADDRESSES, EXPLORER, LAUNCH } from "../deployments";
 import { amount, percent, short, span } from "../format";
 import type { Metadata } from "../metadata";
+import { inText, looksLikeCurrency } from "../text";
 import { TokenImage } from "../token-image";
 import { Chart } from "./chart";
 import { scan, type History as Past } from "./history";
@@ -58,8 +59,11 @@ export function Market({ id, info, metadata, children }: {
         <TokenImage src={metadata?.image} symbol={info.symbol} className="size-20" />
         <div className="min-w-0 grow">
           <h1 className="text-2xl font-bold break-words">
-            {info.name} <span className="font-normal text-muted-foreground">{info.symbol}</span>
+            <bdi>{info.name}</bdi> <bdi className="font-normal text-muted-foreground">{info.symbol}</bdi>
           </h1>
+          {looksLikeCurrency(info.symbol) && (
+            <p className="text-sm text-warn">This token calls itself <bdi>{info.symbol}</bdi>. It is not that currency.</p>
+          )}
           <p className="text-sm text-muted-foreground">
             by <a className="underline" href={EXPLORER + info.launcher} target="_blank" rel="noopener noreferrer">{short(info.launcher)}</a>
             {market?.open && `, opened ${span(now - market.openedAt)} ago`}. Token{" "}
@@ -148,7 +152,7 @@ export function History({ info, market }: { info: TokenInfo; market: Figures | u
               <TableRow>
                 <TableHead>Trader</TableHead>
                 <TableHead>Side</TableHead>
-                <TableHead className="text-right">{info.symbol}</TableHead>
+                <TableHead className="text-right">{inText(info.symbol)}</TableHead>
                 <TableHead className="text-right">{info.quoteSymbol}</TableHead>
               </TableRow>
             </TableHeader>

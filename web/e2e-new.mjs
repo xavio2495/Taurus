@@ -73,12 +73,14 @@ try {
   await page.getByRole("link", { name: /Open launch/ }).click();
   await page.getByLabel(/Amount to spend/).fill("0.0001", { timeout: 60_000 });
   await page.getByRole("button", { name: "Buy", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm buy" }).click({ timeout: 60_000 });
   await appears(page.getByRole("status").filter({ hasText: /^Done/ }), 90_000);
   await appears(page.getByRole("cell", { name: "Buy" }), 90_000);
   await appears(page.getByRole("link", { name: "Liquidity pool" }));
   // two tiny buys move the price by next to nothing: the chart must be a level line, not a slope
   await page.getByLabel(/Amount to spend/).fill("0.000001");
   await page.getByRole("button", { name: "Buy", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm buy" }).click({ timeout: 60_000 });
   const line = page.locator("figure svg path");
   await line.waitFor({ state: "attached", timeout: 90_000 }); // a level line has no height, so is never "visible"
   const heights = [...(await line.getAttribute("d")).matchAll(/[ML][\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));

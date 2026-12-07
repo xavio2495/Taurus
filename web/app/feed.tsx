@@ -8,12 +8,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchMarket } from "../../circuits/checker/market.js";
 import { listAuctions, type AuctionSummary } from "./auction/data";
-import { warningsOf } from "./badge";
+import { contractsCanChange, warningsOf } from "./badge";
 import { RPC, client, factoryAbi, tokenAbi } from "./chain";
 import { ADDRESSES, LAUNCH } from "./deployments";
 import { amount, percent, short, span } from "./format";
 import { readMetadata } from "./metadata";
 import { Stamp } from "./stamp";
+import { looksLikeCurrency, ticker, tokenName } from "./text";
 import { TokenImage } from "./token-image";
 
 const factory = LAUNCH.LaunchFactory as Address;
@@ -36,7 +37,7 @@ async function list(): Promise<Row[]> {
         client.readContract({ address: l.token, abi: tokenAbi, functionName: "name" }),
         client.readContract({ address: l.token, abi: tokenAbi, functionName: "symbol" }),
       ]);
-      return { id, name, symbol, launcher: l.launcher, auction: BigInt(l.auction) !== BigInt(0) };
+      return { id, name: tokenName(name), symbol: ticker(symbol), launcher: l.launcher, auction: BigInt(l.auction) !== BigInt(0) };
     }),
   );
 }
@@ -64,9 +65,11 @@ export function Feed() {
   const [rows, setRows] = useState<Row[] | "error">();
   const [auctions, setAuctions] = useState<AuctionSummary[] | "error">();
   const [now, setNow] = useState(0);
+  const [canChange, setCanChange] = useState<boolean | null>();
 
   useEffect(() => {
     let alive = true;
+    contractsCanChange().then((c) => alive && setCanChange(c));
     const patch = (id: number, more: Partial<Row>) => {
       if (alive) setRows((all) => (Array.isArray(all) ? all.map((r) => (r.id === id ? { ...r, ...more } : r)) : all));
     };
@@ -109,9 +112,12 @@ export function Feed() {
               <Link href={`/launch?id=${r.id}`} className="block h-full border bg-card p-3 hover:border-foreground">
                 <div className="flex gap-3">
                   <TokenImage src={r.image} symbol={r.symbol} />
-                  <div className="min-w-0">
-                    <h2 className="truncate text-base font-semibold">{r.name}</h2>
-                    <p className="text-sm text-muted-foreground">{r.symbol}</p>
+                  <div className="min-w-0 overflow-hidden">
+                    <h2 className="truncate text-base font-semibold"><bdi>{r.name}</bdi></h2>
+                    <p className="truncate text-sm text-muted-foreground">
+                      <bdi>{r.symbol}</bdi>
+                      {looksLikeCurrency(r.symbol) && <span className="text-warn"> not the currency</span>}
+                    </p>
                     <p className="text-sm text-muted-foreground">by {short(r.launcher)}</p>
                   </div>
                 </div>
@@ -136,7 +142,7 @@ export function Feed() {
                   )}
                 </dl>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Stamp warnings={r.warnings} />
+                  <Stamp warnings={r.warnings} canChange={canChange} />
                   {auction && <Badge>Auction live, ends in {span(auction.commitEnd - now)}</Badge>}
                 </div>
               </Link>

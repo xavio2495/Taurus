@@ -14,6 +14,7 @@ import { check } from "../../../circuits/checker/check.js";
 import { N_IN, N_OUT } from "../../../circuits/rules/schema.js";
 import { client, processorAbi } from "../chain";
 import { ADDRESSES, LAUNCH } from "../deployments";
+import { contractsCanChange } from "../badge";
 import { Stamp } from "../stamp";
 import { Lines } from "../rule-card";
 import { connect, send } from "../launch/wallet";
@@ -83,6 +84,10 @@ export function NewLaunch() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ id: bigint }>();
   const [preset, setPreset] = useState<number | null>(PRESETS[0].circuitId); // null = an uploaded rule
+  const [canChange, setCanChange] = useState<boolean | null>();
+  // steps after the launch itself, so a failed one can be tried again without launching twice
+  const [steps, setSteps] = useState<{ label: string; run: () => Promise<unknown>; done: boolean }[]>([]);
+  const [terms, setTerms] = useState("");
   const [image, setImage] = useState<{ bytes: Uint8Array<ArrayBuffer>; url: string }>();
 
   // a slower, earlier choice must never replace a later one: the rule launched is the one on screen
@@ -113,6 +118,9 @@ export function NewLaunch() {
       ) as Uint8Array<ArrayBuffer>,
     );
   }
+  useEffect(() => {
+    contractsCanChange().then(setCanChange);
+  }, []);
   useEffect(() => {
     const timer = setTimeout(() => choose(PRESETS[0].circuitId));
     return () => clearTimeout(timer);
@@ -183,20 +191,41 @@ export function NewLaunch() {
       const id = BigInt(log.topics[1] as Hex);
       setDone({ id });
 
+      const after: typeof steps = [];
       if (description || website || x || image) {
-        setStatus("Saving the picture and description: confirm in your wallet…");
-        await send(wallet, {
-          address: LAUNCH.TokenMetadata as Address, abi: metadataAbi, functionName: "set",
-          args: [id, description, bytesToHex(image?.bytes ?? new Uint8Array()), website, x],
+        after.push({
+          label: "Save the picture and description", done: false,
+          run: async () =>
+            send(await connect(), {
+              address: LAUNCH.TokenMetadata as Address, abi: metadataAbi, functionName: "set",
+              args: [id, description, bytesToHex(image?.bytes ?? new Uint8Array()), website, x],
+            }),
         });
       }
-      for (const [i, b] of bonds.entries()) {
-        setStatus(`Bond ${i + 1} of ${bonds.length}, ${formatUnits(b.amount, 18)} OKB: confirm in your wallet…`);
-        await send(wallet, {
-          address: bondContract, abi: postAbi, functionName: "post", args: [id, b.kind, b.param, NATIVE, b.amount], value: b.amount,
+      for (const b of bonds) {
+        after.push({
+          label: `Bond ${formatUnits(b.amount, 18)} OKB on “${b.text}”`, done: false,
+          run: async () =>
+            send(await connect(), {
+              address: bondContract, abi: postAbi, functionName: "post", args: [id, b.kind, b.param, NATIVE, b.amount], value: b.amount,
+            }),
         });
       }
-      setStatus(`Launched #${id} with rule circuit #${circuit}${bonds.length ? ` and ${bonds.length} bond${bonds.length > 1 ? "s" : ""}` : ""}.`);
+      setSteps(after);
+      let failed = 0;
+      for (const [i, step] of after.entries()) {
+        setStatus(`${step.label}: confirm in your wallet…`);
+        try {
+          await step.run();
+          setSteps((all) => all.map((s, j) => (j === i ? { ...s, done: true } : s)));
+        } catch {
+          failed++;
+        }
+      }
+      setStatus(
+        `Launched #${id} with rule circuit #${circuit}${bonds.length ? ` and ${bonds.length} bond${bonds.length > 1 ? "s" : ""}` : ""}.` +
+          (failed ? ` ${failed} step${failed > 1 ? "s" : ""} after the launch did not go through: retry below.` : ""),
+      );
     } catch (e) {
       const message = (e as Error).message;
       const refusal = Object.keys(REFUSALS).find((name) => message.includes(`${name}()`));
@@ -206,10 +235,44 @@ export function NewLaunch() {
     setBusy(false);
   }
 
+  async function again(i: number) {
+    setBusy(true);
+    setError("");
+    try {
+      await steps[i].run();
+      setSteps((all) => all.map((s, j) => (j === i ? { ...s, done: true } : s)));
+    } catch (e) {
+      setError((e as Error).message.split("\n").slice(0, 3).join(" "));
+    }
+    setBusy(false);
+  }
+
+  // the auction's full settings, worked out from the three choices, for reading before signing
+  function describe(form: HTMLFormElement) {
+    const f = new FormData(form);
+    const text = (name: string) => String(f.get(name) ?? "").trim();
+    try {
+      const quote = text("quote") || NATIVE;
+      const symbol = quote === NATIVE ? "OKB" : "Test USDT0";
+      const a = simpleAuction(
+        { percentForSale: text("percentForSale"), lowestPrice: text("lowestPrice"), biddingMinutes: text("biddingMinutes") },
+        parseUnits(text("supply"), 18), quote === NATIVE ? 18 : 6,
+      );
+      setTerms(
+        `${a.lots} lots of ${a.lotSize} tokens. Reserve ${a.reserve} ${symbol} per lot, price step ${a.priceStep}, minimum deposit ${a.minDeposit}. ` +
+          `An unrevealed bid loses ${a.forfeitPercent}%. Bidding ${a.biddingMinutes} minutes, proof within ${a.proofMinutes} minutes, ` +
+          `then ${a.revealHours} hours to reveal and ${a.settleHours} hours to settle.`,
+      );
+    } catch {
+      setTerms("");
+    }
+  }
+
   const warnings = rule ? card(rule.r).filter((l) => !l.ok).length : undefined;
 
   return (
-    <form className="mt-6 space-y-5" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}>
+    <form className="mt-6 space-y-5" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}
+      onInput={(e) => describe(e.currentTarget)} onFocus={(e) => describe(e.currentTarget)}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block">Name<Input name="name" required maxLength={40} /></label>
         <label className="block">Ticker<Input name="symbol" required maxLength={11} /></label>
@@ -237,6 +300,7 @@ export function NewLaunch() {
         </NativeSelect>
         <p className="text-sm text-muted-foreground">{PRESETS.find((p) => p.circuitId === preset)?.description}</p>
         <div aria-live="polite" className="border p-3">
+          <p className="mb-2 text-sm text-muted-foreground">Preview: not yet checked against a launch on chain.</p>
           {ruleError ? (
             <p role="alert" className={`break-words ${red}`}>{ruleError}</p>
           ) : !rule ? (
@@ -244,7 +308,7 @@ export function NewLaunch() {
           ) : (
             <details open={!!warnings}>
               <summary className="flex cursor-pointer flex-wrap items-center gap-2">
-                <Stamp warnings={warnings} /> <span className="text-sm underline">See the card buyers will see</span>
+                <Stamp warnings={warnings} canChange={canChange} /> <span className="text-sm underline">See the card buyers will see</span>
               </summary>
               <Lines r={rule.r} sha={rule.sha} />
             </details>
@@ -260,7 +324,7 @@ export function NewLaunch() {
       </fieldset>
 
       <label className="flex items-center gap-2">
-        <input type="checkbox" className="size-4 accent-primary" checked={withAuction} onChange={(e) => setWithAuction(e.target.checked)} />
+        <input type="checkbox" className="size-4 accent-primary" checked={withAuction} onChange={(e) => { setWithAuction(e.target.checked); const form = e.target.form!; setTimeout(() => describe(form)); }} />
         Start with a sealed auction: everyone pays one price
       </label>
       {withAuction ? (
@@ -276,6 +340,7 @@ export function NewLaunch() {
               <option value="1440">1 day</option>
             </NativeSelect>
           </label>
+          {terms && <p className="text-sm text-muted-foreground sm:col-span-3">You will sign: {terms}</p>}
         </div>
       ) : (
         <label className="block">
@@ -331,6 +396,9 @@ export function NewLaunch() {
       <Button type="submit" size="lg" className="w-full" disabled={busy || !rule || !!done}>Create token on testnet</Button>
       {status && <p role="status" className="break-words">{status}</p>}
       {error && <p role="alert" className={`break-words ${red}`}>{error}</p>}
+      {done && !busy && steps.map((s, i) => !s.done && (
+        <Button key={s.label} type="button" size="lg" variant="outline" onClick={() => again(i)}>Retry: {s.label}</Button>
+      ))}
       {done && (
         <p>
           <Link className="underline" href={`/launch?id=${done.id}`}>Open launch #{String(done.id)}</Link>
