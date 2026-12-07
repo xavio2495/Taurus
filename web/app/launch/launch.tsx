@@ -116,7 +116,7 @@ export function Launch() {
                 {rule && id !== undefined && <Bonds launchId={id} circuitId={BigInt(rule.circuit)} r={rule.r} />}
                 {rule && <Status />}
               </div>
-              <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-start-1">
+              <div className={`min-w-0 space-y-6 lg:col-start-1 lg:row-start-1 ${BigInt(info.poolId) === BigInt(0) ? "max-lg:-order-1" : ""}`}>
                 {/* until the pool opens, the auction is the page */}
                 {BigInt(info.poolId) === BigInt(0) ? <Auction key={info.auction} auction={info.auction} /> : <History info={info} market={market} />}
               </div>
