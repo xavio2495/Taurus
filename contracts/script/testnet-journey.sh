@@ -23,6 +23,7 @@ if [[ ${REDEPLOY:-} ]]; then
   # the clearing verifier is fixed by the proving key, so a new factory keeps the one already deployed
   # VERIFIER and PROVER_KEY default to the recorded ones; pass them to change either
   export VERIFIER=${VERIFIER:-$(addr 1952-launch ClearingVerifier)} PROVER_KEY=${PROVER_KEY:-$(addr 1952-launch ProverKey)}
+  export QUOTE=$(addr 1952 TestUSDT0)
   OUT=$(POOL_MANAGER=$(addr 1952 PoolManager) PROCESSOR=$(addr 1952 Processor) PROTOCOL_SHARE_BPS=2000 \
     flock "$LOCK" forge script script/DeployLaunch.s.sol --rpc-url "$RPC" --slow --broadcast)
   FACTORY=$(awk '$1 == "factory" {print $2}' <<<"$OUT")

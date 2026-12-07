@@ -169,7 +169,15 @@ contract LaunchBondTest is LaunchSetup {
         vm.prank(LAUNCHER);
         vm.expectRevert(LaunchBond.BadBond.selector);
         bonds.post{value: 1}(0, LaunchBond.Kind.AlwaysSell, 0, address(0), BOND);
-        LaunchToken money = new LaunchToken("$", "$", 100, LAUNCHER);
+        // not on the factory's list: could be written to never pay a refuter
+        LaunchToken own = new LaunchToken("o", "o", 100, LAUNCHER);
+        vm.startPrank(LAUNCHER);
+        own.approve(address(bonds), 100);
+        vm.expectRevert(LaunchBond.BadBond.selector);
+        bonds.post(1, LaunchBond.Kind.FeeNeverRises, 0, address(own), 100);
+        vm.stopPrank();
+        deployCodeTo("LaunchToken.sol:LaunchToken", abi.encode("$", "$", 100, LAUNCHER), LOW);
+        LaunchToken money = LaunchToken(LOW);
         vm.startPrank(LAUNCHER);
         money.approve(address(bonds), 100);
         uint256 id = bonds.post(1, LaunchBond.Kind.FeeNeverRises, 0, address(money), 100);

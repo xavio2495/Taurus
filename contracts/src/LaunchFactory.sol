@@ -36,12 +36,18 @@ contract LaunchFactory is ILaunchFactory {
     IClearingVerifier public immutable verifier;
     bytes32 public immutable proverKey; // openings are sealed to this key, whoever launches
 
+    /// What a token can be priced in. The card says nothing about the quote, and a quote that refuses to leave
+    /// the pool would stop every sell, so launchers cannot pick their own. The native coin always can be used.
+    mapping(address => bool) public isQuote;
+
     Launch[] internal launches;
 
     error BadSupply();
     error BadRule();
     error NoAuction();
     error BadPrice();
+    error BadSchedule();
+    error BadQuote();
     error AlreadyOpen();
     error NotPoolManager();
 
@@ -52,6 +58,7 @@ contract LaunchFactory is ILaunchFactory {
         IClearingVerifier verifier_,
         AuctionDeployer auctionDeployer_,
         bytes32 proverKey_,
+        address[] memory quotes,
         address protocol,
         uint256 protocolShareBps,
         bytes32 hookSalt
@@ -59,6 +66,10 @@ contract LaunchFactory is ILaunchFactory {
         (poolManager, processor, verifier, auctionDeployer) = (poolManager_, processor_, verifier_, auctionDeployer_);
         require(proverKey_ != 0, "prover key");
         proverKey = proverKey_;
+        isQuote[address(0)] = true;
+        for (uint256 i = 0; i < quotes.length; i++) {
+            isQuote[quotes[i]] = true;
+        }
         hook = new RuleHook{salt: hookSalt}(poolManager_, processor_, protocol, protocolShareBps);
         uint160 flags = uint160(address(hook)) & 0x3fff;
         require(flags == (1 << 13 | 1 << 6 | 1 << 2), "hook address");
@@ -94,6 +105,7 @@ contract LaunchFactory is ILaunchFactory {
     ) external returns (uint256 id, address token, address auction) {
         uint256 forSale = a.supplyLots * a.lot;
         if (forSale >= supply) revert BadSupply(); // some supply has to be left for the pool
+        _requireFairSchedule(a);
         _requireSeedable(supply, a);
         (id, token) = _create(name, symbol, supply, circuitId, quote);
         auction = address(
@@ -107,6 +119,15 @@ contract LaunchFactory is ILaunchFactory {
         launches[id].auction = auction;
         SafeTransferLib.safeTransfer(ERC20(token), auction, forSale);
         emit Launched(id, token, msg.sender, auction, circuitId, launches[id].netlistHash);
+    }
+
+    /// The auction's own limits, checked before anything is created: bidders get time to reveal and to have the
+    /// result proved, and a stalled auction cannot cost them much.
+    function _requireFairSchedule(AuctionParams calldata a) private pure {
+        if (
+            a.proveEnd < a.commitEnd + 10 minutes || a.proveEnd > a.commitEnd + 1 days || a.revealEnd < a.proveEnd + 1 days
+                || a.voidAt < a.revealEnd + 1 days || a.forfeitBps < 500 || a.forfeitBps > 1000
+        ) revert BadSchedule();
     }
 
     /// seed() must succeed for every price the auction can reach, or the proceeds are stuck in it. So the price
@@ -162,9 +183,12 @@ contract LaunchFactory is ILaunchFactory {
         returns (uint256 id, address token)
     {
         if (supply == 0 || supply > uint128(type(int128).max)) revert BadSupply();
-        // a circuit that cannot take the schema's bits would leave a token that cannot trade
-        (, bytes memory out) = processor.step(circuitId, new bytes(1), new bytes(3));
-        if (out.length != 1) revert BadRule();
+        if (!isQuote[quote]) revert BadQuote();
+        // The same bytes wire up differently under another input count, so a circuit declared with anything but the
+        // schema's shape would not be the rule a buyer checks. The hook keeps one byte of state.
+        // The size limit keeps a swap's gas well inside a block.
+        (uint32 nIn, uint32 nOut, uint32 nState, uint32 gates) = processor.circuitInfo(circuitId);
+        if (nIn != 18 || nOut != 4 || nState > 8 || gates > 4096) revert BadRule();
         bytes32 netlistHash = sha256(processor.netlist(circuitId));
         token = address(new LaunchToken(name, symbol, supply, address(this)));
         id = launches.length;

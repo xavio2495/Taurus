@@ -42,7 +42,10 @@ contract LaunchSetup is Test {
     int24 constant START = 138_180; // about a million tokens per coin
     address constant LAUNCHER = address(0x1a);
     address constant PROTOCOL = address(0x9e);
+    address constant LOW = address(0x1001);
+    address constant HIGH = address(0xFFfFfFffFFfffFFfFFfFFFFFffFFFffffFfFFFfF);
     bytes32 constant PROVER_KEY = bytes32(uint256(0x9707e5));
+    uint256 constant VOID_AFTER = 100 + 10 minutes + 2 days;
 
     IPoolManager manager;
     PoolSwapTest router;
@@ -63,9 +66,14 @@ contract LaunchSetup is Test {
         AuctionDeployer deployer = new AuctionDeployer();
         IClearingVerifier verifier = IClearingVerifier(address(new YesVerifier()));
         bytes32 salt = _mine();
-        factory = new LaunchFactory(manager, ICircuits(address(processor)), verifier, deployer, PROVER_KEY, PROTOCOL, 2000, salt);
+        factory = new LaunchFactory(manager, ICircuits(address(processor)), verifier, deployer, PROVER_KEY, _quotes(), PROTOCOL, 2000, salt);
         hook = factory.hook();
         vm.deal(address(this), 1000 ether);
+    }
+
+    function _quotes() internal pure returns (address[] memory q) {
+        q = new address[](2);
+        (q[0], q[1]) = (LOW, HIGH);
     }
 
     function _manager() internal virtual returns (IPoolManager) {
@@ -277,9 +285,6 @@ contract LaunchTest is LaunchSetup {
 
     // ---- ERC-20 quote, on both sides of the token's address ----
 
-    address constant LOW = address(0x1001);
-    address constant HIGH = address(0xFFfFfFffFFfffFFfFFfFFFFFffFFFffffFfFFFfF);
-
     function _quote(address at) internal returns (LaunchToken) {
         return _quote(at, 1e30);
     }
@@ -328,7 +333,7 @@ contract LaunchTest is LaunchSetup {
             LaunchToken q = _quote(i == 0 ? LOW : HIGH);
             uint256 t = block.timestamp;
             ILaunchFactory.AuctionParams memory a = ILaunchFactory.AuctionParams(
-                SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 200, t + 300, t + 400
+                SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 100 + 10 minutes, t + 100 + 10 minutes + 1 days, t + VOID_AFTER
             );
             (uint256 id, address token, address au) = factory.launchWithAuction("A", "A", SUPPLY, honest, address(q), a);
             q.approve(au, type(uint256).max);
@@ -353,8 +358,71 @@ contract LaunchTest is LaunchSetup {
     {
         uint256 t = block.timestamp;
         return ILaunchFactory.AuctionParams(
-            lot, tick, supplyLots, reserve, 1, 1000, t + 100, t + 200, t + 300, t + 400
+            lot, tick, supplyLots, reserve, 1, 1000, t + 100, t + 100 + 10 minutes, t + 100 + 10 minutes + 1 days, t + VOID_AFTER
         );
+    }
+
+    function test_unfairSchedulesAndForfeitsAreRefused() public {
+        for (uint256 i = 0; i < 6; i++) {
+            ILaunchFactory.AuctionParams memory a = _params(SUPPLY / 2000, 1e12, 1000, 100);
+            if (i == 0) a.proveEnd = a.commitEnd + 10 minutes - 1;
+            if (i == 1) a.proveEnd = a.commitEnd + 1 days + 1;
+            if (i == 2) a.revealEnd = a.proveEnd + 1 days - 1;
+            if (i == 3) a.voidAt = a.revealEnd + 1 days - 1;
+            if (i == 4) a.forfeitBps = 499;
+            if (i == 5) a.forfeitBps = 1001;
+            vm.expectRevert(LaunchFactory.BadSchedule.selector);
+            factory.launchWithAuction("A", "A", SUPPLY, honest, address(0), a);
+        }
+    }
+
+    /// the honest bytes declared with one more input run as a different circuit
+    function test_circuitDeclaredWithAnotherShapeIsRefused() public {
+        bytes memory net = vm.parseJsonBytes(json, ".honest");
+        uint256 wider = processor.tapeout(net, 19, 4);
+        uint256 moreOut = processor.tapeout(net, 18, 5);
+        vm.expectRevert(LaunchFactory.BadRule.selector);
+        factory.launch("x", "x", SUPPLY, wider, address(0), START);
+        vm.expectRevert(LaunchFactory.BadRule.selector);
+        factory.launch("x", "x", SUPPLY, moreOut, address(0), START);
+    }
+
+    /// six gates that read as harmless with 18 inputs and deny every sell when declared with 19
+    function test_pinCountHoneypotIsRefused() public {
+        uint8[2][6] memory gates = [[0, 0], [20, 20], [2, 21], [1, 1], [1, 1], [1, 1]];
+        bytes memory net;
+        for (uint256 i = 0; i < 6; i++) {
+            net = bytes.concat(net, abi.encodePacked(uint8(0), uint24(gates[i][0]), uint24(gates[i][1])));
+        }
+        uint256 pot = processor.tapeout(net, 19, 4);
+        (, bytes memory buyOut) = processor.step(pot, hex"00", hex"000000");
+        (, bytes memory sellOut) = processor.step(pot, hex"00", hex"010000");
+        assertEq(uint8(buyOut[0]) & 1, 1);
+        assertEq(uint8(sellOut[0]) & 1, 0);
+        vm.expectRevert(LaunchFactory.BadRule.selector);
+        factory.launch("x", "x", SUPPLY, pot, address(0), START);
+    }
+
+    function test_launcherCannotPickTheQuoteToken() public {
+        LaunchToken mine = new LaunchToken("m", "m", 1e30, address(this));
+        vm.expectRevert(LaunchFactory.BadQuote.selector);
+        factory.launch("x", "x", SUPPLY, honest, address(mine), 0);
+        vm.expectRevert(LaunchFactory.BadQuote.selector);
+        factory.launchWithAuction("x", "x", SUPPLY, honest, address(mine), _params(SUPPLY / 2000, 1e12, 1000, 100));
+    }
+
+    function test_oversizedRuleIsRefused() public {
+        bytes memory record = hex"00000002000003"; // NAND(in0, in1)
+        bytes memory net;
+        for (uint256 i = 0; i < 13; i++) {
+            net = bytes.concat(record, net);
+            record = net;
+        }
+        uint256 huge = processor.tapeout(net, 18, 4); // 4096 records
+        factory.launch("x", "x", SUPPLY, huge, address(0), START);
+        uint256 over = processor.tapeout(bytes.concat(net, hex"00000002000003"), 18, 4);
+        vm.expectRevert(LaunchFactory.BadRule.selector);
+        factory.launch("x", "x", SUPPLY, over, address(0), START);
     }
 
     function test_unseedablePricesAreRefused() public {
@@ -403,7 +471,7 @@ contract LaunchTest is LaunchSetup {
     function _auction() internal returns (LaunchToken token, OpeningAuction auction) {
         uint256 t = block.timestamp;
         ILaunchFactory.AuctionParams memory a = ILaunchFactory.AuctionParams(
-            SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 200, t + 300, t + 400
+            SUPPLY / 2000, 1e12, 1000, 100, 100, 1000, t + 100, t + 100 + 10 minutes, t + 100 + 10 minutes + 1 days, t + VOID_AFTER
         );
         vm.prank(LAUNCHER);
         (, address tok, address au) = factory.launchWithAuction("A", "A", SUPPLY, honest, address(0), a);
@@ -438,7 +506,7 @@ contract LaunchTest is LaunchSetup {
 
     function test_seedAfterVoidOpensAtReserve() public {
         (LaunchToken token,) = _auction();
-        vm.warp(block.timestamp + 400);
+        vm.warp(block.timestamp + VOID_AFTER);
         factory.seed(0);
         (uint160 sqrtPrice,,,) = manager.getSlot0(_key(address(token)).toId());
         assertApproxEqRel((uint256(sqrtPrice) * sqrtPrice) >> 192, (SUPPLY / 2000) / (100 * 1e12), 0.001e18);

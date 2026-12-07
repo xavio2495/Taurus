@@ -25,7 +25,7 @@ ROUTER=$(create lib/v4-periphery/lib/v4-core/src/test/PoolSwapTest.sol:PoolSwapT
 send "$PROCESSOR" 'tapeout(bytes,uint32,uint32)' "$(node -p 'require("./test/fixtures/rules.json").honest')" 18 4
 send "$PROCESSOR" 'tapeout(bytes,uint32,uint32)' "$(node -p 'require("./test/fixtures/rules.json").trap')" 18 4
 
-FACTORY=$(DEPLOYER_KEY=$KEY POOL_MANAGER=$MANAGER PROCESSOR=$PROCESSOR VERIFIER=$VERIFIER PROTOCOL=$ME PROTOCOL_SHARE_BPS=2000 PROVER_KEY=0x$(printf %064x 1) \
+FACTORY=$(DEPLOYER_KEY=$KEY POOL_MANAGER=$MANAGER PROCESSOR=$PROCESSOR VERIFIER=$VERIFIER PROTOCOL=$ME PROTOCOL_SHARE_BPS=2000 PROVER_KEY=0x$(printf %064x 1) QUOTE=$MANAGER \
   forge script script/DeployLaunch.s.sol --rpc-url "$RPC" --broadcast | awk '$1 == "factory" {print $2}')
 HOOK=$(cast call --rpc-url "$RPC" "$FACTORY" 'hook()(address)')
 for CIRCUIT in 1 2; do

@@ -74,6 +74,8 @@ contract LaunchBond {
 
     function post(uint256 launchId, Kind kind, uint16 param, address currency, uint256 amount) external payable returns (uint256 id) {
         if (msg.sender != factory.getLaunch(launchId).launcher) revert NotLauncher();
+        // a bond in a launcher's own token could refuse to pay whoever refutes it
+        if (!factory.isQuote(currency)) revert BadBond();
         if (currency == address(0)) {
             if (msg.value != amount) revert BadBond();
         } else {
