@@ -44,6 +44,12 @@
       "circuitId": 8,
       "name": "No fee",
       "description": "No rule fee, no buy limit, selling is always open."
+    },
+    {
+      "key": "formula",
+      "circuitId": 9,
+      "name": "Anti-snipe, written as formulas",
+      "description": "The standard anti-snipe launch compiled from three TapeCode-style formulas; it behaves the same on every input."
     }
   ],
   "ForAll": "0xa3f7C1a44b6338950CBA8bC14F73ea59435cd0C3"

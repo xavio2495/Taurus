@@ -62,7 +62,7 @@ test("a bond reads as the card sentence it backs, and who gets what", () => {
 });
 
 test("every preset: all lines proved, the schema's shape, and the fee it names", () => {
-  const expected = { honest: [300, 33, 3], flat1: [100, 63, 0], free: [0, 63, 0] };
+  const expected = { honest: [300, 33, 3], flat1: [100, 63, 0], free: [0, 63, 0], formula: [300, 33, 3] };
   for (const p of PRESETS) {
     const art = p.build(), r = check(art.bytes);
     assert.ok(card(r).every((l) => l.ok), `${p.key}\n${render(r)}`);

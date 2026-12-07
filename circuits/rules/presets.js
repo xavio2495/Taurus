@@ -2,6 +2,7 @@
 import { C } from "../lib/index.js";
 import { N_IN, FEE_BPS } from "./schema.js";
 import { build } from "./rules.js";
+import { compile, ANTI_SNIPE } from "./formula.js";
 
 // every swap allowed, one fee tier, no state
 function flat(bps) {
@@ -17,4 +18,6 @@ export const PRESETS = [
     description: "1% on every swap, no buy limit, selling is always open." },
   { key: "free", name: "No fee", build: () => flat(0),
     description: "No rule fee, no buy limit, selling is always open." },
+  { key: "formula", name: "Anti-snipe, written as formulas", build: () => compile(ANTI_SNIPE),
+    description: "The standard anti-snipe launch compiled from three TapeCode-style formulas; it behaves the same on every input." },
 ];
