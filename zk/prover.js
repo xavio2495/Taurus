@@ -2,6 +2,9 @@
 // Watches the demo auction and every auction of the launch factory; once bidding closes it runs settle.js, which
 // opens the sealed bids, settles and sends the receipts. Env: RPC, KEY_FILE (PRIVATE_KEY=…, pays the gas),
 // SECRET_FILE (the prover's X25519 secret), LOCK_FILE (held while the key sends), INTERVAL seconds. Logs to ~/.cache/taurus-logs/prover.log.
+// ONCE=1 does one pass and exits (non-zero only if the chain cannot be read), for a scheduler. KEY and
+// PROVER_SECRET in the environment replace the files; with KEY set no lock is taken unless LOCK_FILE is, since
+// the key is then this service's own. LOG_STDOUT=1 writes no log file.
 // A missed auction is not lost: its bidders reveal and anyone settles it with settle-stalled.sh.
 import { execFile } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -14,18 +17,24 @@ import { proverPublicKey } from "../web/app/auction/seal.ts";
 const RPC = process.env.RPC ?? "https://testrpc.xlayer.tech";
 const KEYS = `${homedir()}/.cache/taurus-keys`;
 const LOGS = `${homedir()}/.cache/taurus-logs`;
-mkdirSync(LOGS, { recursive: true });
+const once = process.env.ONCE === "1";
+const logFile = process.env.LOG_STDOUT === "1" ? null : `${LOGS}/prover.log`;
+if (logFile) mkdirSync(LOGS, { recursive: true });
 const log = (line) => {
   const entry = `${new Date().toISOString()} ${line}`;
   console.log(entry);
-  appendFileSync(`${LOGS}/prover.log`, `${entry}\n`);
+  if (logFile) appendFileSync(logFile, `${entry}\n`);
 };
 
-const keyFile = process.env.KEY_FILE ?? `${homedir()}/projects/taurus/.env`;
-const KEY = `0x${/^(?:PRIVATE_)?KEY=["']?(?:0x)?([0-9a-fA-F]{64})/m.exec(readFileSync(keyFile, "utf8"))[1]}`;
-const PROVER_SECRET = readFileSync(process.env.SECRET_FILE ?? `${KEYS}/prover.secret`, "utf8").trim();
+function fileKey() {
+  const text = readFileSync(process.env.KEY_FILE ?? `${homedir()}/projects/taurus/.env`, "utf8");
+  return /^(?:PRIVATE_)?KEY=["']?(?:0x)?([0-9a-fA-F]{64})/m.exec(text)[1];
+}
+const KEY = `0x${(process.env.KEY?.trim() || fileKey()).replace(/^0x/, "")}`;
+if (!/^0x[0-9a-fA-F]{64}$/.test(KEY)) throw new Error("KEY is not a 32 byte hex key"); // the value is never printed
+const PROVER_SECRET = (process.env.PROVER_SECRET || readFileSync(process.env.SECRET_FILE ?? `${KEYS}/prover.secret`, "utf8")).trim();
 const ourKey = proverPublicKey(PROVER_SECRET);
-const LOCK = process.env.LOCK_FILE ?? `${KEYS}/keyB.lock`;
+const LOCK = process.env.LOCK_FILE ?? (process.env.KEY ? null : `${KEYS}/keyB.lock`);
 
 const client = createPublicClient({ transport: http(RPC) });
 const factoryAbi = parseAbi([
@@ -61,15 +70,16 @@ async function tick() {
       : null;
     if (skip) {
       finished.add(address);
-      log(`${address}: ${skip}`);
+      // a scheduled run would repeat this for every past auction each time
+      if (!once) log(`${address}: ${skip}`);
       continue;
     }
     if (now < config.commitEnd) continue;
     try {
+      const command = [process.execPath, "--max-old-space-size=2048", new URL("./settle.js", import.meta.url).pathname, address];
       // the lock keeps other users of this key from taking the same nonce
-      const { stdout, stderr } = await promisify(execFile)(
-        "flock", [LOCK, process.execPath, "--max-old-space-size=2048", new URL("./settle.js", import.meta.url).pathname, address],
-        { env: { ...process.env, RPC, KEY, PROVER_SECRET }, timeout: 300_000 });
+      const [run, ...args] = LOCK ? ["flock", LOCK, ...command] : command;
+      const { stdout, stderr } = await promisify(execFile)(run, args, { env: { ...process.env, RPC, KEY, PROVER_SECRET }, timeout: 300_000 });
       if (/receipt for bid/.test(stderr)) log(`${address}: ${stderr.match(/receipt for bid.*/g).join("; ")}`);
       log(`${address}: settled ${stdout.trim()}`);
       finished.add(address);
@@ -84,6 +94,10 @@ async function tick() {
 
 log(`prover up, key ${ourKey}`);
 for (;;) {
-  await tick().catch((e) => log(`could not read the chain: ${e.message.split("\n")[0]}`));
+  const read = await tick().then(() => true, (e) => (log(`could not read the chain: ${e.message.split("\n")[0]}`), false));
+  if (once) {
+    log("pass done");
+    process.exit(read ? 0 : 1);
+  }
   await new Promise((r) => setTimeout(r, 1000 * Number(process.env.INTERVAL ?? 15)));
 }

@@ -3,7 +3,8 @@
 // HUB). After revealEnd the openings come from the Revealed events, so anyone can run it.
 // Env: KEY (pays the gas), RPC (default: X Layer testnet), HUB (default: the testnet hub), PROVER_SECRET.
 // Proving needs only `npm ci`: the testnet proving key and witness generator are downloaded from
-// https://github.com/xavio2495/Taurus/releases/tag/auction-keys-1952-v2 and checked against pinned hashes.   node settle.js --pubkey prints the key to pin in an auction.
+// https://github.com/xavio2495/Taurus/releases/tag/auction-keys-1952-v3 and checked against pinned hashes.
+// node settle.js --pubkey prints the key to pin in an auction.
 import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, http, parseAbi, defineChain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
