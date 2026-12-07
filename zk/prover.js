@@ -1,7 +1,7 @@
 // The operator's prover, left running: node prover.js
 // Watches the demo auction and every auction of the launch factory; once bidding closes it runs settle.js, which
 // opens the sealed bids, settles and sends the receipts. Env: RPC, KEY_FILE (PRIVATE_KEY=…, pays the gas),
-// SECRET_FILE (the prover's X25519 secret), INTERVAL seconds. Logs to ~/.cache/taurus-logs/prover.log.
+// SECRET_FILE (the prover's X25519 secret), LOCK_FILE (held while the key sends), INTERVAL seconds. Logs to ~/.cache/taurus-logs/prover.log.
 // A missed auction is not lost: its bidders reveal and anyone settles it with settle-stalled.sh.
 import { execFile } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -25,6 +25,7 @@ const keyFile = process.env.KEY_FILE ?? `${homedir()}/projects/taurus/.env`;
 const KEY = `0x${/^(?:PRIVATE_)?KEY=["']?(?:0x)?([0-9a-fA-F]{64})/m.exec(readFileSync(keyFile, "utf8"))[1]}`;
 const PROVER_SECRET = readFileSync(process.env.SECRET_FILE ?? `${KEYS}/prover.secret`, "utf8").trim();
 const ourKey = proverPublicKey(PROVER_SECRET);
+const LOCK = process.env.LOCK_FILE ?? `${KEYS}/keyB.lock`;
 
 const client = createPublicClient({ transport: http(RPC) });
 const factoryAbi = parseAbi([
@@ -67,7 +68,7 @@ async function tick() {
     try {
       // the lock keeps other users of this key from taking the same nonce
       const { stdout, stderr } = await promisify(execFile)(
-        "flock", [`${KEYS}/keyB.lock`, process.execPath, "--max-old-space-size=2048", new URL("./settle.js", import.meta.url).pathname, address],
+        "flock", [LOCK, process.execPath, "--max-old-space-size=2048", new URL("./settle.js", import.meta.url).pathname, address],
         { env: { ...process.env, RPC, KEY, PROVER_SECRET }, timeout: 300_000 });
       if (/receipt for bid/.test(stderr)) log(`${address}: ${stderr.match(/receipt for bid.*/g).join("; ")}`);
       log(`${address}: settled ${stdout.trim()}`);
