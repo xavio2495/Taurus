@@ -79,6 +79,27 @@ test("funding check, exhaustive at w=4 q=4", () => {
   runVectors(art, ins).out.forEach((o, x) => assert.equal(o[0], Number((x & 15) * ((x >> 4) & 15) <= x >> 8)));
 });
 
+// The netlist has no identity inputs at all (price, qty, valid per bid, then reserve and supply), so what
+// is left to check is that the price does not depend on which slot a bid sits in.
+test("price does not depend on bid order", () => {
+  const p = { n: 16, w: 12, q: 8, funding: false };
+  const art = clearing(p), make = sample(p), { s, d } = widths(p);
+  assert.equal(art.nIn, p.n * (p.w + p.q + 1) + p.w + s);
+  const encode = (v, bids) => [
+    ...bids.flatMap((b) => [...toBits(b.price, p.w), ...toBits(b.qty, p.q), ...toBits(b.valid, d)]),
+    ...toBits(v.reserve, p.w), ...toBits(v.supply, s),
+  ];
+  const vectors = Array.from({ length: 4000 }, (_, x) => make(x));
+  const shuffled = vectors.map((v) => {
+    const bids = v.bids.slice();
+    for (let i = bids.length - 1; i > 0; i--) { const j = rnd(i + 1); [bids[i], bids[j]] = [bids[j], bids[i]]; }
+    return bids;
+  });
+  const a = runVectors(art, vectors.map((v) => encode(v, v.bids))).out;
+  const b = runVectors(art, vectors.map((v, x) => encode(v, shuffled[x]))).out;
+  a.forEach((o, x) => assert.deepEqual(b[x].slice(0, p.w), o.slice(0, p.w), `vector ${x}`));
+});
+
 // 0-1 principle: a comparator network sorts everything iff it sorts every binary input
 test("16-wire network sorts every 0-1 input", () => {
   for (let v = 0; v < 2 ** 16; v++) {
