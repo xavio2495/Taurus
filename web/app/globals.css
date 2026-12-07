@@ -139,3 +139,7 @@
   --warn: oklch(0.72 0.18 22);
   color-scheme: dark;
 }
+
+.ticker-track { animation: ticker 40s linear infinite; }
+.ticker:hover .ticker-track, .ticker:focus-within .ticker-track { animation-play-state: paused; }
+@keyframes ticker { to { transform: translateX(-50%); } }

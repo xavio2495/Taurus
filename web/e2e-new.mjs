@@ -53,8 +53,8 @@ try {
 
   await page.goto(`${url}/new`);
   await appears(page.getByText("All lines proved"));
-  await page.getByLabel("Name").fill("Site Pool");
-  await page.getByLabel("Ticker").fill("SPOOL");
+  await page.getByLabel("Name", { exact: true }).fill("Site Pool");
+  await page.getByLabel("Ticker", { exact: true }).fill("SPOOL");
   await page.getByText("Advanced").click();
   await page.getByLabel(/never rises/).fill("0.001");
   await page.getByLabel("Description (optional)").fill("Made by the fork test.");
@@ -96,8 +96,8 @@ try {
 
   await page.getByLabel(/Your own rule/).setInputFiles(upload);
   await appears(page.getByText("Not on the processor yet"));
-  await page.getByLabel("Name").fill("Site Auction");
-  await page.getByLabel("Ticker").fill("SAUC");
+  await page.getByLabel("Name", { exact: true }).fill("Site Auction");
+  await page.getByLabel("Ticker", { exact: true }).fill("SAUC");
   await page.getByLabel(/sealed auction/).check();
   await page.getByLabel(/Share of supply/).fill("100");
   const circuits = await read(Processor, "nextId");

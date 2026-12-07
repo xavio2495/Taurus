@@ -76,8 +76,8 @@ async function launchRun(page) {
   const start = await client.getBalance({ address: account.address });
   await page.goto(`${SITE}/new`);
   await page.getByText("All lines proved").waitFor({ timeout: 90_000 });
-  await page.getByLabel("Name").fill("Taurus Site");
-  await page.getByLabel("Ticker").fill("TSITE");
+  await page.getByLabel("Name", { exact: true }).fill("Taurus Site");
+  await page.getByLabel("Ticker", { exact: true }).fill("TSITE");
   await page.getByText("Advanced").click();
   await page.getByLabel(/never rises/).fill("0.001");
   await page.getByRole("button", { name: "Create token on testnet" }).click();
