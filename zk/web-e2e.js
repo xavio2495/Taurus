@@ -84,18 +84,20 @@ await page.addInitScript(([rpc, me]) => {
 let lag = 2;
 const commitSelector = toFunctionSelector("commit(uint256,uint256)");
 await page.route(`${RPC}/**`, async (route) => {
-  const body = route.request().postDataJSON();
-  if (lag > 0 && body.method === "eth_call" && body.params[0].data?.startsWith(commitSelector)) {
-    lag--;
-    return route.fulfill({ json: { jsonrpc: "2.0", id: body.id, error: { code: 3, message: "execution reverted" } } });
-  }
-  return route.continue();
+  // the page batches its reads, so one request can hold several calls
+  const hit = [route.request().postDataJSON()].flat()
+    .find((c) => lag > 0 && c.method === "eth_call" && c.params[0].data?.startsWith(commitSelector));
+  if (!hit) return route.continue();
+  lag--;
+  const answer = await (await route.fetch()).json();
+  const failed = { jsonrpc: "2.0", id: hit.id, error: { code: 3, message: "execution reverted" } };
+  return route.fulfill({ json: Array.isArray(answer) ? answer.map((a) => (a.id === hit.id ? failed : a)) : failed });
 });
 await page.goto(`http://127.0.0.1:${server.address().port}/auction?a=${auction.address}`);
 
-await page.getByText("Phase: commit").waitFor();
-await page.getByLabel(/Highest price/).fill("0.007");
-await page.getByLabel(/Quantity/).fill("120");
+await page.getByRole("heading", { name: "Bidding is open" }).waitFor();
+await page.getByLabel(/Highest price/).fill("0.007"); // 70 ticks; a lot is one token
+await page.getByLabel(/SALE to buy/).fill("120");
 await page.getByLabel(/^Deposit/).fill("1");
 await page.getByRole("button", { name: "Commit bid" }).click();
 await page.getByText(/Bid committed and sealed to the prover/).waitFor();
@@ -109,6 +111,15 @@ const route = routeFor(client.chain.id, HUB, auction.address, sent.args.from, Bi
 const opened = openOpening(PROVER_SECRET, route, sent.args.payload);
 assert.deepEqual([opened.price, opened.qty], [70, 120]);
 
+// the backup alone brings the bid back after the browser's storage is lost
+const href = await page.getByRole("link", { name: "Download backup" }).getAttribute("href");
+const backup = decodeURIComponent(href.slice(href.indexOf(",") + 1));
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.getByText("None yet.").waitFor();
+await page.getByLabel("Restore a backup file").setInputFiles({ name: "bid.json", mimeType: "application/json", buffer: Buffer.from(backup) });
+await page.getByRole("button", { name: "Restore", exact: true }).click();
+await page.getByText("Bid #3").waitFor();
 const warp = async (seconds) => { await client.increaseTime({ seconds }); await client.mine({ blocks: 1 }); };
 await warp(7200);
 await page.getByRole("button", { name: "Reveal bid #3" }).click({ timeout: 20000 });
@@ -122,7 +133,8 @@ console.log(execFileSync("node", [new URL("./settle.js", import.meta.url).pathna
   { env: { ...process.env, RPC, KEY: outsider.key } }).toString().trim());
 
 // 90 x 100 and 70 x 120 fill 220 of 300 lots; 60 takes the other 80 and sets the price
-await page.getByText("Everyone pays 0.006 tUSDT0 per lot.").waitFor({ timeout: 20000 });
+await page.getByText("Everyone pays 0.006 tUSDT0 per SALE").waitFor({ timeout: 20000 });
+await page.getByText("You won 120 SALE.").waitFor();
 await page.getByRole("button", { name: "Claim bid #3" }).click();
 await page.getByText("Claimed bid #3.").waitFor();
 await page.screenshot({ path: `${SHOTS}/settled.png`, fullPage: true });

@@ -18,7 +18,8 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { chromium } from "playwright-core";
 import { proverPublicKey } from "../web/app/auction/seal.ts";
-import { auctionAbi } from "../web/app/auction/bidder.ts";
+import { auctionAbi, erc20Abi } from "../web/app/auction/bidder.ts";
+import { pricePerToken, tokensOf } from "../web/app/auction/data.ts";
 
 const RPC = process.env.RPC ?? "https://testrpc.xlayer.tech";
 const SITE = process.env.SITE ?? "https://taurus-pied.vercel.app";
@@ -79,8 +80,8 @@ async function deployAll() {
   save({ OpeningAuction: auction, openingAuctionBlock: Number(await client.getBlockNumber()) - 5 });
 }
 
-// price and quantity as typed on the page (OKB per lot, lots), and the public deposit
-const PLAN = [["0.000009", "100", "0.001"], ["0.000007", "150", "0.0012"], ["0.000006", "120", "0.0008"]];
+// price in ticks, quantity in lots, and the public deposit in OKB
+const PLAN = [[900n, 100, "0.001"], [700n, 150, "0.0012"], [600n, 120, "0.0008"]];
 const bidderKeys = () => PLAN.map((_, i) => privateKeyToAccount(kept(`bidder${i}.key`)));
 const shots = new URL("./out/shots/", import.meta.url).pathname;
 
@@ -139,11 +140,14 @@ async function sitePage(browser, auction, account) {
 const names = Object.fromEntries(["commit", "claim"].map((name) => [toFunctionSelector(getAbiItem({ abi: auctionAbi, name })), name]));
 
 async function bidOnSite(browser, auction, bidders) {
+  const { tick, lot, token } = await readConfig(auction);
+  const tokenDecimals = await client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" });
+  const units = { tick, lot, tokenDecimals, quoteDecimals: 18 };
   const pages = [];
-  for (const [i, [price, qty, deposit]] of PLAN.entries()) {
+  for (const [i, [price, lots, deposit]] of PLAN.entries()) {
     const page = await sitePage(browser, auction, bidders[i]);
-    await page.getByLabel(/Highest price/).fill(price, { timeout: 30000 });
-    await page.getByLabel(/Quantity/).fill(qty);
+    await page.getByLabel(/Highest price/).fill(pricePerToken(price, units), { timeout: 30000 });
+    await page.getByLabel(/ to buy/).fill(tokensOf(lots, units));
     await page.getByLabel(/^Deposit/).fill(deposit);
     await page.getByRole("button", { name: "Commit bid" }).click();
     await page.getByText(/Bid committed and sealed to the prover/).waitFor({ timeout: 120000 });
