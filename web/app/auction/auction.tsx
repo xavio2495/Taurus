@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { client } from "../chain";
 import { connect } from "../launch/wallet";
+import { inText, ticker } from "../text";
 import { isTaurusAuction, lotsFor, pricePerToken, ticksFor, tokensOf, type Units } from "./data.ts";
 import { ADDRESSES, CHAIN_ID, LAUNCH } from "../deployments";
 import {
@@ -134,7 +135,7 @@ export function Auction({ auction }: { auction?: Address }) {
     Promise.all([
       client.readContract({ address: token, abi: erc20Abi, functionName: "symbol" }),
       client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }),
-    ]).then(([symbol, decimals]) => setSale({ symbol, decimals }), (e) => setError(String(e)));
+    ]).then(([symbol, decimals]) => setSale({ symbol: inText(ticker(symbol)), decimals }), (e) => setError(String(e)));
   }, [token]);
 
   const currency = state?.config.currency;
@@ -143,7 +144,7 @@ export function Auction({ auction }: { auction?: Address }) {
     Promise.all([
       client.readContract({ address: currency, abi: erc20Abi, functionName: "symbol" }),
       client.readContract({ address: currency, abi: erc20Abi, functionName: "decimals" }),
-    ]).then(([symbol, decimals]) => setUnit({ symbol, decimals }), (e) => setError(String(e)));
+    ]).then(([symbol, decimals]) => setUnit({ symbol: ticker(symbol), decimals }), (e) => setError(String(e)));
   }, [currency]);
 
   async function clients() {

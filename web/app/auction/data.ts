@@ -1,6 +1,7 @@
 // What the auction screens and the feed show, in plain units: OKB per token and tokens, never ticks or lots.
 import { formatUnits, parseAbi, parseUnits, type Address, type PublicClient } from "viem";
 import { auctionAbi, phaseOf, NATIVE } from "./bidder.ts";
+import { ticker, tokenName } from "../text.ts";
 
 /** The auction's units: `tick` is quote units per price step per lot, `lot` is token units. */
 export type Units = { tick: bigint; lot: bigint; tokenDecimals: number; quoteDecimals: number };
@@ -83,7 +84,7 @@ export async function listAuctions(client: PublicClient, factory: Address): Prom
       : await Promise.all([read<string>(quote, tokenAbi, "symbol"), read<number>(quote, tokenAbi, "decimals")]);
     const units = { tick: config.tick, lot: config.lot, tokenDecimals, quoteDecimals };
     return {
-      launchId, auction, token, name, symbol, quoteSymbol,
+      launchId, auction, token, name: tokenName(name), symbol: ticker(symbol), quoteSymbol: ticker(quoteSymbol),
       phase: phaseOf({ config, settled, now, price, bids: [] }),
       commitEnd: Number(config.commitEnd),
       bids: Number(bids),

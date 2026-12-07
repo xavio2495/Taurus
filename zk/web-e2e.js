@@ -117,7 +117,7 @@ await page.goto(`${site_}/auction?a=${auction.address}`);
 
 await page.getByRole("heading", { name: "Bidding is open" }).waitFor();
 await page.getByLabel(/Highest price/).fill("0.007"); // 70 ticks; a lot is one token
-await page.getByLabel(/SALE to buy/).fill("120");
+await page.getByLabel(/SALE\W? to buy/).fill("120");
 await page.getByLabel(/^Deposit/).fill("1");
 await page.getByRole("button", { name: "Commit bid" }).click();
 await page.getByText(/Bid committed and sealed to the prover/).waitFor();
@@ -155,8 +155,9 @@ console.log(execFileSync("node", [new URL("./settle.js", import.meta.url).pathna
   { env: { ...process.env, RPC, KEY: outsider.key } }).toString().trim());
 
 // 90 x 100 and 70 x 120 fill 220 of 300 lots; 60 takes the other 80 and sets the price
-await page.getByText("Everyone pays 0.006 tUSDT0 per SALE").waitFor({ timeout: 20000 });
-await page.getByText("You won 120 SALE.").waitFor();
+// token symbols sit inside direction isolates
+await page.getByText(/Everyone pays 0\.006 tUSDT0 per \W?SALE/).waitFor({ timeout: 20000 });
+await page.getByText(/You won 120 \W?SALE/).waitFor();
 await page.getByRole("button", { name: "Claim bid #3" }).click();
 await page.getByText("Claimed bid #3.").waitFor();
 await page.screenshot({ path: `${SHOTS}/settled.png`, fullPage: true });
