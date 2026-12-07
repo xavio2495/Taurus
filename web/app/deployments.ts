@@ -11,8 +11,8 @@ export const CONTRACTS: [name: string, role: string, address: string | null][] =
   ["LaunchFactory", "creates the token and its pool, holds the liquidity position", null],
   ["LaunchToken", "fixed-supply ERC-20", null],
   ["RuleHook", "runs the rule on every swap", null],
-  ["OpeningAuction", "sealed bids, settlement, claims", null],
-  ["ClearingVerifier", "checks the clearing proof", null],
+  ["OpeningAuction", "the demo auction: sealed bids, settlement, claims", infra.OpeningAuction],
+  ["ClearingVerifier", "checks the clearing proof", infra.ClearingVerifier],
   ["LaunchBond", "bond on the card's claims", null],
   ["Circuit processor", "our testnet stand-in for TapeOut", infra.Processor],
   ["Honest rule netlist", "example rule, taped out", circuit(infra.honestCircuitId)],
@@ -25,5 +25,6 @@ export const CONTRACTS: [name: string, role: string, address: string | null][] =
   ["Uniswap v4 PositionManager", "liquidity positions", infra.PositionManager],
   ["Uniswap v4 StateView", "pool reads", infra.StateView],
   ["Uniswap v4 PoolSwapTest", "test router", infra.PoolSwapTest],
+  ["PoseidonT5", "hash library the auction uses to check reveals", infra.PoseidonT5],
   ["Permit2", "already on testnet", infra.Permit2],
 ];

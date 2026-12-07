@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { build } from "../../circuits/rules/rules.js";
 import { ADDRESSES, CONTRACTS, EXPLORER } from "./deployments";
 import { OnChain } from "./on-chain";
@@ -35,7 +36,9 @@ export default function Home() {
 
       <section className={section}>
         <h2 className={heading}>Opening auction</h2>
-        <p className="mt-2">Not deployed. There is no auction, no bids and no clearing price yet.</p>
+        <p className="mt-2">
+          A demo auction sells a valueless test token. <Link className="underline" href="/auction">Open the auction</Link>.
+        </p>
       </section>
 
       <section className={section}>

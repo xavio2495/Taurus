@@ -57,11 +57,12 @@ export function Auction() {
     }
   }, [address]);
 
-  // the auction to show comes from ?a=0x… so the page stays a static file
+  // the deployed demo auction, or ?a=0x… for another one; read in the browser so the page stays a static file
   useEffect(() => {
     const a = new URLSearchParams(window.location.search).get("a");
+    const chosen = a ?? ADDRESSES.OpeningAuction;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL is only known in the browser
-    if (a && isAddress(a)) setAddress(a);
+    if (chosen && isAddress(chosen)) setAddress(chosen);
   }, []);
 
   useEffect(() => {
@@ -69,6 +70,16 @@ export function Auction() {
     const timer = setInterval(refresh, 5000);
     return () => { clearTimeout(first); clearInterval(timer); };
   }, [refresh]);
+
+  const token = state?.config.token;
+  const [sale, setSale] = useState<Unit>();
+  useEffect(() => {
+    if (!token) return;
+    Promise.all([
+      client.readContract({ address: token, abi: erc20Abi, functionName: "symbol" }),
+      client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }),
+    ]).then(([symbol, decimals]) => setSale({ symbol, decimals }), (e) => setError(String(e)));
+  }, [token]);
 
   const currency = state?.config.currency;
   useEffect(() => {
@@ -145,7 +156,7 @@ export function Auction() {
           <dt>Proof due</dt><dd>{time(config.proveEnd)}</dd>
           <dt>Reveals close</dt><dd>{time(config.revealEnd)}</dd>
           <dt>Void after</dt><dd>{time(config.voidAt)}</dd>
-          <dt>Supply</dt><dd>{String(config.supplyLots)} lots of {formatUnits(config.lot, 18)} tokens</dd>
+          <dt>Supply</dt><dd>{String(config.supplyLots)} lots{sale && ` of ${formatUnits(config.lot, sale.decimals)} ${sale.symbol}`}</dd>
           <dt>Price step</dt><dd>{money(BigInt(1))} per lot</dd>
           <dt>Reserve price</dt><dd>{money(config.reservePrice)} per lot</dd>
           <dt>Not revealing costs</dt><dd>{Number(config.forfeitBps) / 100}% of the deposit</dd>

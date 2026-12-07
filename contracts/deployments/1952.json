@@ -10,5 +10,9 @@
   "clearingCircuitId": 3,
   "fundingCircuitId": 4,
   "honestCircuitId": 1,
-  "trapCircuitId": 2
+  "trapCircuitId": 2,
+  "ClearingVerifier": "0x7e5f5ef8137e2c70881d5518bd674eb4e248b14b",
+  "PoseidonT5": "0x58d3fa00d37bc75f0215c7d1e0bc401e6c3d5677",
+  "OpeningAuction": "0xf00c1f19fe139f6c5d6f158c6e456f4dcb93cab8",
+  "openingAuctionBlock": 48216394
 }
