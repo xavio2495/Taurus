@@ -76,7 +76,7 @@ for (const [fn, action] of [
 // one run of the honest rule, which every swap through the hook pays for
 const step = execFileSync("cast", ["estimate", "--rpc-url", RPC, addresses.Processor,
   "step(uint256,bytes,bytes)", String(addresses.honestCircuitId), "0x00", "0x000000"]);
-rows.push({ action: "run the honest rule once (step, 102 NAND)", gas: Number(step), source: "estimate on testnet, whole call" });
+rows.push({ action: "run the honest rule once (step, 99 NAND)", gas: Number(step), source: "estimate on testnet, whole call" });
 
 writeFileSync(new URL("deployments/gas-1952.json", root), `${JSON.stringify({ chainId: 1952, rows }, null, 2)}\n`);
 console.table(rows.map(({ action, gas }) => ({ action, gas })));

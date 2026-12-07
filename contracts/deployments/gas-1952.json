@@ -59,27 +59,27 @@
     },
     {
       "action": "launch a token and open its pool",
-      "gas": 1196707,
-      "tx": "0x6203e42d4a341519d4fd354f6f3afe55c5b44dc437f3b905ccc94ce0d9857ec6"
+      "gas": 1130187,
+      "tx": "0x87fcb3f37b746fc5dcd0c7b86780970f376e2d9e876d410cf70717858639ee72"
     },
     {
       "action": "buy through the rule hook",
-      "gas": 323328,
-      "tx": "0xb681133d1194dea5e2a9dca0f22c49cf219a619e3de48b243c2affc3a41940f0"
+      "gas": 321880,
+      "tx": "0xd5370c2d9dc64eb12697c4f1089167194205c2fef0dd160725fd9d23ba2745a9"
     },
     {
       "action": "sell through the rule hook",
-      "gas": 261613,
-      "tx": "0x0082573b048513361ee6bfd98f480803dfccd520af13d370546399d4e5c66889"
+      "gas": 260073,
+      "tx": "0x155b653b46e67979523b057a635b761f1b37e45f24111eaf1ee6625104e56a8a"
     },
     {
       "action": "commit a bid",
-      "gas": 94944,
+      "gas": 97115,
       "source": "test on a testnet fork"
     },
     {
       "action": "settle (16 bids)",
-      "gas": 774534,
+      "gas": 794922,
       "source": "test on a testnet fork"
     },
     {
@@ -94,22 +94,22 @@
     },
     {
       "action": "bond a claim on the card",
-      "gas": 163347,
-      "tx": "0xf0acd18d92e7ddacedb3700253eccf30b59f482859949a845f40a10c6dff813f"
+      "gas": 166333,
+      "tx": "0x799329e4e0ec11f4771fac9bc738c330c5553b7aa4b1a6bda6fc3db9853d1585"
     },
     {
       "action": "commit a refutation",
       "gas": 44146,
-      "tx": "0x8fca2b649a5f9a2fea330f3375698cc5cb61ae62a6341ee64538172329bfa2c8"
+      "tx": "0x463d6540d83b12ace1ea0bdd52998e898dc61ecb47cba85bca21278acedf79cf"
     },
     {
       "action": "refute a false claim (rule run twice)",
-      "gas": 256303,
-      "tx": "0xc678b3862cf98fa5e0ed24d34cf3de111e97b44fba3ece7f9c63b27a8d618357"
+      "gas": 256326,
+      "tx": "0xca95d50aa641483e53a81a1ad95b0a4ce2f9f2efe2ae52ab7c61383aece18621"
     },
     {
-      "action": "run the honest rule once (step, 102 NAND)",
-      "gas": 102560,
+      "action": "run the honest rule once (step, 99 NAND)",
+      "gas": 101027,
       "source": "estimate on testnet, whole call"
     }
   ]
