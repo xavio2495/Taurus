@@ -5,12 +5,14 @@
   "license": "MIT",
   "type": "module",
   "engines": { "node": ">=20" },
-  "bin": { "taurus-check": "agent/check-launch.js", "taurus-check-mcp": "agent/mcp.js" },
+  "bin": { "taurus-check": "agent/check-launch.js", "taurus-check-mcp": "agent/mcp.js", "taurus-pay-check": "agent/pay-check.js" },
+  "peerDependencies": { "viem": "^2.58.10" },
+  "peerDependenciesMeta": { "viem": { "optional": true } },
   "exports": { ".": "./agent/check-launch.js", "./checker/*": "./checker/*" },
-  "files": ["SKILL.md", "agent/*.js", "agent/deployment.json", "checker/*.js", "rules/schema.js", "lib/index.js", "!**/*.test.js", "!checker/cli.js"],
+  "files": ["SKILL.md", "agent/*.js", "agent/deployment.json", "agent/x402.json", "checker/*.js", "rules/schema.js", "lib/index.js", "!**/*.test.js", "!checker/cli.js"],
   "scripts": {
     "test": "node --test --max-old-space-size=2048",
-    "prepack": "cp ../contracts/deployments/1952-launch.json agent/deployment.json",
-    "postpack": "rm agent/deployment.json"
+    "prepack": "cp ../contracts/deployments/1952-launch.json agent/deployment.json && cp ../contracts/deployments/1952-x402.json agent/x402.json",
+    "postpack": "rm agent/deployment.json agent/x402.json"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "name": "taurus-check-api",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.js", "test": "node --test --max-old-space-size=2048 x402.test.js" },
+  "dependencies": { "viem": "2.58.10" }
+}

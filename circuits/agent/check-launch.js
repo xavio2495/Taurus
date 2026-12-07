@@ -18,7 +18,7 @@ export const TESTNET = {
 };
 
 export async function checkLaunch({ launchId, factory = TESTNET.factory, rpc = TESTNET.rpc }) {
-  const refuse = (...reasons) => ({ verdict: "refuse", launchId: String(launchId), factory, reasons });
+  const refuse = (...reasons) => ({ verdict: "refuse", checked: false, launchId: String(launchId), factory, reasons }); // checked: false = no card was produced
   if (String(factory).toLowerCase() !== TESTNET.factory.toLowerCase()) {
     return refuse("This is not a Taurus launch factory this checker knows, so nothing about its tokens can be proved.");
   }
@@ -31,7 +31,7 @@ export async function checkLaunch({ launchId, factory = TESTNET.factory, rpc = T
     // the PoolManager's protocol fee is already part of the card's fee line; replaceable code is not
     for (const s of status) if (s.warn && s.name !== "Uniswap PoolManager") reasons.push(`The ${s.name} can still be changed: ${s.text}`);
     return {
-      verdict: reasons.length ? "refuse" : "ok",
+      verdict: reasons.length ? "refuse" : "ok", checked: true,
       launchId: String(launchId), factory, token: rule.token, circuitId: String(rule.circuitId), netlistSha256: rule.sha,
       reasons,
       card: lines.map(({ ok, text, counterexample }) => ({ proved: ok, text, ...(counterexample && { counterexample }) })),
