@@ -21,7 +21,7 @@ send() { cast send --rpc-url "$RPC" --private-key "$KEY" "$@" >/dev/null; }
 
 PROCESSOR=$(create infra/Processor.sol:Processor)
 VERIFIER=$(create test/Launch.t.sol:YesVerifier)
-ROUTER=$(create lib/v4-core/src/test/PoolSwapTest.sol:PoolSwapTest --constructor-args "$MANAGER")
+ROUTER=$(create lib/v4-periphery/lib/v4-core/src/test/PoolSwapTest.sol:PoolSwapTest --constructor-args "$MANAGER")
 send "$PROCESSOR" 'tapeout(bytes,uint32,uint32)' "$(node -p 'require("./test/fixtures/rules.json").honest')" 18 4
 send "$PROCESSOR" 'tapeout(bytes,uint32,uint32)' "$(node -p 'require("./test/fixtures/rules.json").trap')" 18 4
 

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.26;
 
 import {Script, console} from "forge-std/Script.sol";
-import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {LaunchFactory} from "../src/LaunchFactory.sol";
 import {RuleHook} from "../src/RuleHook.sol";
 import {AuctionDeployer} from "../src/AuctionDeployer.sol";

@@ -2,18 +2,18 @@
 pragma solidity ^0.8.26;
 
 import {Test} from "forge-std/Test.sol";
-import {PoolManager} from "v4-core/src/PoolManager.sol";
-import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
-import {PoolSwapTest} from "v4-core/src/test/PoolSwapTest.sol";
-import {PoolKey} from "v4-core/src/types/PoolKey.sol";
-import {PoolId} from "v4-core/src/types/PoolId.sol";
-import {Currency} from "v4-core/src/types/Currency.sol";
-import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
-import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
-import {TickMath} from "v4-core/src/libraries/TickMath.sol";
-import {CustomRevert} from "v4-core/src/libraries/CustomRevert.sol";
-import {Hooks} from "v4-core/src/libraries/Hooks.sol";
-import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
+import {PoolManager} from "@uniswap/v4-core/src/PoolManager.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
+import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
+import {PoolId} from "@uniswap/v4-core/src/types/PoolId.sol";
+import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
+import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
+import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
+import {CustomRevert} from "@uniswap/v4-core/src/libraries/CustomRevert.sol";
+import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
+import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {LaunchFactory} from "../src/LaunchFactory.sol";
 import {LaunchToken} from "../src/LaunchToken.sol";
 import {RuleHook} from "../src/RuleHook.sol";
@@ -56,10 +56,8 @@ contract LaunchTest is Test {
     function setUp() public virtual {
         manager = _manager();
         router = new PoolSwapTest(manager);
-        processor = new Processor();
         json = vm.readFile("test/fixtures/rules.json");
-        honest = processor.tapeout(vm.parseJsonBytes(json, ".honest"), 18, 4);
-        trap = processor.tapeout(vm.parseJsonBytes(json, ".trap"), 18, 4);
+        _rules();
         AuctionDeployer deployer = new AuctionDeployer();
         IClearingVerifier verifier = IClearingVerifier(address(new YesVerifier()));
         bytes32 salt = _mine();
@@ -70,6 +68,12 @@ contract LaunchTest is Test {
 
     function _manager() internal virtual returns (IPoolManager) {
         return new PoolManager(address(this));
+    }
+
+    function _rules() internal virtual {
+        processor = new Processor();
+        honest = processor.tapeout(vm.parseJsonBytes(json, ".honest"), 18, 4);
+        trap = processor.tapeout(vm.parseJsonBytes(json, ".trap"), 18, 4);
     }
 
     /// finds the hook salt for the factory this test deploys next
@@ -377,19 +381,30 @@ contract LaunchTest is Test {
     }
 }
 
-/// The same journeys against the Uniswap v4 PoolManager deployed on X Layer mainnet.
-/// Run with XLAYER_FORK_RPC set; skipped otherwise.
+/// The same journeys against the PoolManager, processor and taped-out rules on X Layer testnet.
+/// Run with XLAYER_TESTNET_FORK_RPC set; skipped otherwise.
 contract LaunchForkTest is LaunchTest {
+    string deployed;
+
     function setUp() public override {
-        string memory rpc = vm.envOr("XLAYER_FORK_RPC", string(""));
+        string memory rpc = vm.envOr("XLAYER_TESTNET_FORK_RPC", string(""));
         if (bytes(rpc).length == 0) vm.skip(true);
         vm.createSelectFork(rpc);
+        deployed = vm.readFile("deployments/1952.json");
         super.setUp();
     }
 
-    function _manager() internal override returns (IPoolManager) {
-        address live = 0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32;
+    function _manager() internal view override returns (IPoolManager) {
+        address live = vm.parseJsonAddress(deployed, ".PoolManager");
         assertGt(live.code.length, 0);
         return IPoolManager(live);
+    }
+
+    function _rules() internal override {
+        processor = Processor(vm.parseJsonAddress(deployed, ".Processor"));
+        honest = vm.parseJsonUint(deployed, ".honestCircuitId");
+        trap = vm.parseJsonUint(deployed, ".trapCircuitId");
+        assertEq(processor.netlist(honest), vm.parseJsonBytes(json, ".honest"));
+        assertEq(processor.netlist(trap), vm.parseJsonBytes(json, ".trap"));
     }
 }
