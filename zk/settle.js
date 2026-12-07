@@ -1,10 +1,12 @@
-// Settle an auction from chain data: node settle.js <auction> [openings.json]
-// Before proveEnd the openings file [{price, qty, salt}] is required (the prover's inbox); after revealEnd the
-// openings are read from the Revealed events, so anyone can run this. Env: RPC, KEY, FROM_BLOCK.
-import { readFileSync } from "node:fs";
+// Settle an auction from chain data: node settle.js <auction>
+// Before proveEnd this is the prover: it opens the sealed openings sent through the hub (needs PROVER_SECRET and
+// HUB). After revealEnd the openings come from the Revealed events, so anyone can run it.
+// Env: RPC, KEY, FROM_BLOCK, HUB, PROVER_SECRET.   node settle.js --pubkey prints the key to pin in an auction.
 import { createPublicClient, createWalletClient, http, parseAbi, defineChain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { commitment } from "./auction.js";
+import { relayAbi, routeFor } from "../web/app/auction/bidder.ts";
+import { endpointId, openOpening, proverPublicKey } from "../web/app/auction/seal.ts";
 import { prove } from "./prove.js";
 
 const abi = parseAbi([
@@ -19,9 +21,13 @@ const abi = parseAbi([
   "error Done()",
 ]);
 
-const { RPC, KEY, FROM_BLOCK } = process.env;
-const [address, file] = process.argv.slice(2);
-if (!RPC || !KEY || !address) throw new Error("usage: RPC=.. KEY=.. [FROM_BLOCK=..] node settle.js <auction> [openings.json]");
+const { RPC, KEY, FROM_BLOCK, HUB, PROVER_SECRET } = process.env;
+const [address] = process.argv.slice(2);
+if (address === "--pubkey") {
+  console.log(proverPublicKey(PROVER_SECRET));
+  process.exit(0);
+}
+if (!RPC || !KEY || !address) throw new Error("usage: RPC=.. KEY=.. [FROM_BLOCK=..] node settle.js <auction>");
 
 const probe = createPublicClient({ transport: http(RPC) });
 const chain = defineChain({ id: await probe.getChainId(), name: "chain", nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
@@ -33,24 +39,33 @@ const count = Number(await read("bidCount"));
 const onChain = await Promise.all(Array.from({ length: count }, (_, i) => read("bids", [BigInt(i)])));
 const now = (await client.getBlock()).timestamp;
 
+// public RPCs cap the block range of a log query
+async function events(query) {
+  const head = await client.getBlockNumber();
+  const logs = [];
+  for (let from = BigInt(FROM_BLOCK ?? head - 99n); from <= head; from += 100n)
+    logs.push(...(await client.getContractEvents({ ...query, fromBlock: from, toBlock: from + 99n < head ? from + 99n : head })));
+  return logs;
+}
+
 let openings;
 if (now >= config.commitEnd && now < config.proveEnd) {
-  if (!file) throw new Error("the sealed path needs the openings file");
-  const sealed = JSON.parse(readFileSync(file, "utf8"));
+  if (!HUB || !PROVER_SECRET) throw new Error("the sealed path needs HUB and PROVER_SECRET");
+  if (proverPublicKey(PROVER_SECRET) !== config.proverKey) throw new Error("PROVER_SECRET does not match the auction's prover key");
+  const sent = await events({ address: HUB, abi: relayAbi, eventName: "Sent", args: { to: endpointId(chain.id, address) } });
   openings = onChain.map(([bidder, , , , c], i) => {
-    const found = sealed.find((o) => commitment({ ...o, bidder }) === c);
-    if (!found) throw new Error(`no opening for bid ${i} (${bidder}); wait for the reveal fallback`);
-    return found;
+    // anyone can write to the inbox: only a message that opens and matches the commitment counts
+    const route = routeFor(chain.id, HUB, address, bidder, c);
+    for (const { args } of sent) {
+      if (args.from.toLowerCase() !== bidder.toLowerCase() || args.ref !== route.ref) continue;
+      const o = openOpening(PROVER_SECRET, route, args.payload);
+      if (o && commitment({ ...o, bidder }) === c) return o;
+    }
+    throw new Error(`no opening for bid ${i} (${bidder}); wait for the reveal fallback`);
   });
 } else if (now >= config.revealEnd && now < config.voidAt) {
   const revealed = new Map();
-  const head = await client.getBlockNumber();
-  // public RPCs cap the block range of a log query
-  for (let from = BigInt(FROM_BLOCK ?? head - 99n); from <= head; from += 100n) {
-    const toBlock = from + 99n < head ? from + 99n : head;
-    for (const log of await client.getContractEvents({ address, abi, eventName: "Revealed", fromBlock: from, toBlock }))
-      revealed.set(Number(log.args.index), log.args);
-  }
+  for (const log of await events({ address, abi, eventName: "Revealed" })) revealed.set(Number(log.args.index), log.args);
   openings = onChain.map(([, , isRevealed], i) => {
     if (!isRevealed) return { excluded: true };
     if (!revealed.has(i)) throw new Error(`bid ${i} is revealed before FROM_BLOCK; lower it`);

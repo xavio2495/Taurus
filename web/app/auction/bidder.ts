@@ -1,6 +1,7 @@
 // The bidder side of OpeningAuction, free of React so a script can drive it too.
 import { parseAbi, type Account, type Address, type PublicClient, type WalletClient } from "viem";
 import { poseidon4 } from "poseidon-lite";
+import { endpointId, sealOpening, type Route } from "./seal.ts";
 
 export const auctionAbi = parseAbi([
   "struct Config { address token; address currency; address seller; address verifier; bytes32 proverKey; uint256 lot; uint256 tick; uint256 supplyLots; uint256 reservePrice; uint256 minDepositTicks; uint256 forfeitBps; uint256 commitEnd; uint256 proveEnd; uint256 revealEnd; uint256 voidAt; }",
@@ -63,17 +64,6 @@ export function saveOpening(store: Storage, key: string, opening: Opening) {
   if (!all.some((o) => commitmentOf(o) === commitmentOf(opening))) store.setItem(key, JSON.stringify([...all, opening]));
 }
 
-/**
- * Seam for sealed delivery: seal the opening to the auction's pinned X25519 key and send it over TapeSend,
- * so the prover can settle without anything becoming public. Not available yet, so it reports false and
- * the bidder has to reveal in the fallback window.
- */
-export async function deliverToProver(proverKey: `0x${string}`, opening: Opening): Promise<boolean> {
-  void proverKey;
-  void opening;
-  return false;
-}
-
 async function send({ client, wallet, account }: Clients, call: object) {
   // simulate first so a revert shows its reason and costs nothing
   const { request } = await client.simulateContract({ account, ...call } as Parameters<PublicClient["simulateContract"]>[0]);
@@ -116,6 +106,30 @@ export const revealBid = (c: Clients, auction: Address, index: number, o: Openin
 
 export const claimBid = (c: Clients, auction: Address, index: number) =>
   send(c, { address: auction, abi: auctionAbi, functionName: "claim", args: [BigInt(index)] });
+
+export const relayAbi = parseAbi([
+  "function send(address circuits, uint256 tokenId, bytes32 to, bytes32 ref, bytes payload) returns (uint256)",
+  "event Sent(bytes32 indexed to, address indexed from, bytes32 indexed ref, uint256 inboxIndex, uint256 outboxIndex, bytes payload)",
+]);
+
+/** Messages for the prover of one auction go to the endpoint named after the auction itself. */
+export const routeFor = (chainId: number, hub: Address, auction: Address, bidder: Address, commitment: bigint): Route => ({
+  to: endpointId(chainId, auction),
+  from: endpointId(chainId, bidder),
+  ref: `0x${commitment.toString(16).padStart(64, "0")}`,
+  hub,
+});
+
+/**
+ * Seals the opening to the prover key pinned in the auction and sends it through the hub, so the prover can
+ * settle without any bid becoming public. The testnet relay takes any sender and ignores the circuit fields.
+ */
+export async function deliverToProver(c: Clients, hub: Address, auction: Address, chainId: number, opening: Opening) {
+  const { proverKey } = await c.client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" });
+  const route = routeFor(chainId, hub, auction, opening.bidder, commitmentOf(opening));
+  const payload = sealOpening(proverKey, route, opening);
+  return send(c, { address: hub, abi: relayAbi, functionName: "send", args: [NATIVE, BigInt(0), route.to, route.ref, payload] });
+}
 
 export async function readAuction(client: PublicClient, auction: Address) {
   const read = <T>(functionName: string, args: unknown[] = []) =>

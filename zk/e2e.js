@@ -2,16 +2,22 @@
 // as a separate party that only sees the chain. Needs `npm run build`, `forge build` and anvil on :8545.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { generatePrivateKey } from "viem/accounts";
 import { commitment } from "./auction.js";
+import { createWalletClient, createPublicClient, http } from "viem";
+import { deliverToProver } from "../web/app/auction/bidder.ts";
+import { proverPublicKey } from "../web/app/auction/seal.ts";
 import { referenceClearing } from "../circuits/clearing/reference.js";
-import { RPC, client, account, deployer, deploy, send, read } from "./chain.js";
+import { RPC, HUB, client, account, deployer, deploy, installHub, send, read } from "./chain.js";
 
 const verifier = await deploy("ClearingVerifier.sol", "ClearingVerifier");
 const poseidon = await deploy("PoseidonT5.sol", "PoseidonT5");
 // the test token from the contract tests
 const token = await deploy("OpeningAuction.t.sol", "Token");
+
+await installHub();
+const PROVER_SECRET = generatePrivateKey();
+const publicClient = createPublicClient({ chain: client.chain, transport: http(RPC) });
 
 const LOT = 10n ** 18n, TICK = 10n ** 12n, supply = 300, reserve = 10;
 const wanted = [[90, 100], [70, 120], [60, 130], [60, 40], [20, 200]];
@@ -20,7 +26,7 @@ async function run(path) {
   const now = (await client.getBlock()).timestamp;
   const config = {
     token: token.address, currency: "0x0000000000000000000000000000000000000000", seller: deployer.address,
-    verifier: verifier.address, proverKey: `0x${"11".repeat(32)}`, lot: LOT, tick: TICK, supplyLots: BigInt(supply),
+    verifier: verifier.address, proverKey: proverPublicKey(PROVER_SECRET), lot: LOT, tick: TICK, supplyLots: BigInt(supply),
     reservePrice: BigInt(reserve), minDepositTicks: 1n, forfeitBps: 1000n,
     commitEnd: now + 1000n, proveEnd: now + 2000n, revealEnd: now + 3000n, voidAt: now + 4000n,
   };
@@ -34,6 +40,11 @@ async function run(path) {
     const bid = { price, qty, salt: String(BigInt(generatePrivateKey()) >> 8n), bidder: BigInt(who.address), deposit: price * qty };
     const amount = BigInt(bid.deposit) * TICK;
     await send(who, auction, "commit", [commitment(bid), amount], amount);
+    if (path === "sealed") {
+      const wallet = createWalletClient({ account: who, chain: client.chain, transport: http(RPC) });
+      const clients = { client: publicClient, wallet, account: who };
+      await deliverToProver(clients, HUB, auction.address, client.chain.id, { ...bid, bidder: who.address });
+    }
     bids.push({ ...bid, who, i });
   }
 
@@ -46,12 +57,9 @@ async function run(path) {
   }
   await client.mine({ blocks: 1 });
 
-  const dir = new URL("./out/", import.meta.url).pathname;
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(`${dir}openings.json`, JSON.stringify(bids.map(({ price, qty, salt }) => ({ price, qty, salt }))));
   const outsider = await account();
-  const log = execFileSync("node", [new URL("./settle.js", import.meta.url).pathname, auction.address, ...(path === "sealed" ? [`${dir}openings.json`] : [])],
-    { env: { ...process.env, RPC, KEY: outsider.key, FROM_BLOCK: String(fromBlock) } }).toString();
+  const log = execFileSync("node", [new URL("./settle.js", import.meta.url).pathname, auction.address],
+    { env: { ...process.env, RPC, KEY: outsider.key, FROM_BLOCK: String(fromBlock), HUB, PROVER_SECRET } }).toString();
 
   const included = bids.map((b) => ({ ...b, funded: path === "sealed" || b.i !== 1 }));
   const want = referenceClearing({ bids: included, reserve, supply });

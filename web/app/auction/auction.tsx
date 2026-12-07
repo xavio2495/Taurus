@@ -12,6 +12,8 @@ import {
 } from "./bidder";
 
 const RPC = process.env.NEXT_PUBLIC_RPC ?? (CHAIN_ID === 196 ? "https://rpc.xlayer.tech" : "https://testrpc.xlayer.tech");
+// the message hub openings are sealed through; without it bidders have to reveal in the fallback window
+const HUB = process.env.NEXT_PUBLIC_HUB as Address | undefined;
 const chain = defineChain({
   id: CHAIN_ID,
   name: "Testnet",
@@ -169,9 +171,14 @@ export function Auction() {
           if (deposit > MAX_DEPOSIT_TICKS) throw new Error("deposit is too large for this auction");
           const opening = newOpening(c.account, ticks("price"), Number(f.get("quantity")));
           await commitBid(c, address, opening, BigInt(deposit) * config.tick, localStorage, key);
-          return (await deliverToProver(config.proverKey, opening))
-            ? "Bid committed and sealed to the prover."
-            : "Bid committed. Sealed delivery is not live yet: come back in the reveal window, or you lose part of your deposit. Copy the backup below.";
+          const unsent = "Come back in the reveal window if no result appears, or you lose part of your deposit. Keep the backup below.";
+          if (!HUB) return `Bid committed, but there is no message hub here to seal it to the prover. ${unsent}`;
+          try {
+            await deliverToProver(c, HUB, address, CHAIN_ID, opening);
+          } catch (e) {
+            return `Bid committed, but sending it to the prover failed: ${(e as Error).message.split("\n")[0]}. ${unsent}`;
+          }
+          return `Bid committed and sealed to the prover. ${unsent}`;
         })}>
           <h2 className="text-xl font-semibold">Place a sealed bid</h2>
           <label className="block">Highest price per lot ({unit.symbol}), up to {money(BigInt(MAX_PRICE_TICKS))}
