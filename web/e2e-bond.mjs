@@ -2,6 +2,7 @@
 // the launcher bonds "fee never rises" on the trap launch, a browser wallet refutes it and receives half.
 //   anvil --fork-url https://testrpc.xlayer.tech --port 8546
 //   NEXT_PUBLIC_RPC=http://127.0.0.1:8546 npm run build && node e2e-bond.mjs
+// Also: a rule whose pin counts differ from the schema is refused, with nothing shown as proved.
 // Env: CHROMIUM (browser binary), SHOTS (screenshot folder), LAUNCH_ID (a launch with a false claim).
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -12,6 +13,7 @@ import { chromium } from "playwright-core";
 import { createTestClient, http, parseAbi, parseEther, publicActions, walletActions } from "viem";
 
 const RPC = "http://127.0.0.1:8546";
+setTimeout(() => { console.error("e2e timed out"); process.exit(1); }, 240_000).unref();
 const SHOTS = process.env.SHOTS ?? `${homedir()}/.cache/taurus-tmp/shots`;
 const launchId = BigInt(process.env.LAUNCH_ID ?? 1);
 mkdirSync(SHOTS, { recursive: true });
@@ -66,26 +68,46 @@ try {
       removeListener() {},
     };
   }, [RPC, me]);
-  // anvil only mines on demand: keep blocks coming so "wait a block" can finish
-  await client.setIntervalMining({ interval: 1 });
+  // anvil only mines on demand, and "wait a block" needs blocks. Mined from here: anvil's own interval
+  // mining on a fork can wedge the whole node.
+  const miner = setInterval(() => client.mine({ blocks: 1 }).catch(() => {}), 1500);
   await page.goto(`http://127.0.0.1:${server.address().port}/launch?id=${launchId}`);
 
-  await page.getByText("you receive half; half is burned").waitFor({ timeout: 60_000 });
+  // on a timeout, keep what the page was saying
+  const appears = (what, timeout) =>
+    what.waitFor({ timeout }).catch(async (e) => {
+      await page.screenshot({ path: `${SHOTS}/stuck.png`, fullPage: true });
+      console.log("PAGE:", (await page.locator("main").innerText()).split("\n").filter((l) => !l.startsWith("e.g.")).join(" / "));
+      throw e;
+    });
+  await appears(page.getByText("you receive half; half is burned"), 60_000);
   await page.screenshot({ path: `${SHOTS}/bond-open.png`, fullPage: true });
   const burn = "0x000000000000000000000000000000000000dEaD";
   const [before, burned] = await Promise.all([client.getBalance({ address: me }), client.getBalance({ address: burn })]);
   await page.getByRole("button", { name: "Refute" }).click();
-  await page.getByText(/^Refuted\./).waitFor({ timeout: 120_000 }).catch(async (e) => {
-    await page.screenshot({ path: `${SHOTS}/bond-stuck.png`, fullPage: true });
-    console.log(await page.locator("[role=status], [role=alert]").allInnerTexts());
-    throw e;
-  });
+  await appears(page.getByText(/^Refuted\./), 120_000);
   await page.screenshot({ path: `${SHOTS}/bond-refuted.png`, fullPage: true });
   const gained = (await client.getBalance({ address: me })) - before;
   console.log("refuter's balance change, after gas:", gained.toString(), "wei of a", amount.toString(), "wei bond");
   assert.equal((await client.getBalance({ address: burn })) - burned, amount / 2n, "half is burned");
   assert.ok(gained > 0n && gained <= amount / 2n, "the refuter receives the other half, less gas");
   assert.equal(await page.getByRole("button", { name: "Refute" }).count(), 0);
+
+  // the factory refuses to create such a launch, so the wrong pin count is put into the node's answer
+  clearInterval(miner);
+  await page.route(`${RPC}/**`, async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.method !== "eth_call" || !body.params[0].data.startsWith("0x084d60f1")) return route.continue(); // circuitInfo
+    const response = await route.fetch();
+    const reply = await response.json();
+    reply.result = "0x" + (19).toString(16).padStart(64, "0") + reply.result.slice(66);
+    await route.fulfill({ response, json: reply });
+  });
+  await page.reload();
+  await appears(page.getByText("this rule's pin counts don't match the schema"), 60_000);
+  assert.equal(await page.getByText("Proved:").count(), 0, "nothing is shown as proved");
+  assert.equal(await page.getByRole("heading", { name: "Trade" }).count(), 0, "no trading");
+  await page.screenshot({ path: `${SHOTS}/refused.png`, fullPage: true });
   assert.deepEqual(problems, []);
   console.log("bond e2e ok", SHOTS);
 } finally {

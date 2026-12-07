@@ -7,7 +7,7 @@ import { check } from "../../../circuits/checker/check.js";
 import { counterexample } from "../../../circuits/checker/refute.js";
 import { CHECK_RPCS, client, tokenAbi } from "../chain";
 import { CHAIN_ID, LAUNCH } from "../deployments";
-import { connect, margin, retry } from "./wallet";
+import { connect, margin, retry, within } from "./wallet";
 
 const bondAbi = parseAbi([
   "function isReached(uint256 circuitId, uint8 state) view returns (bool)",
@@ -98,7 +98,7 @@ export function Bonds({ launchId, circuitId, r }: { launchId: bigint; circuitId:
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(() => {
-    read(launchId).then(
+    within(read(launchId)).then(
       (b) => {
         setNow(Date.now() / 1000);
         setBonds(b);

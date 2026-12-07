@@ -29,5 +29,9 @@ export async function retry<T>(read: () => Promise<T>, tries: number, final: (e:
   }
 }
 
+// a node that never answers must end in a message, not in "Reading…" for ever
+export const within = <T>(read: Promise<T>, ms = 30_000): Promise<T> =>
+  Promise.race([read, new Promise<never>((_, fail) => setTimeout(() => fail(new Error("the testnet node did not answer; reload to retry")), ms))]);
+
 // gas passed to the wallet, so it does not estimate again on a node that is behind
 export const margin = (gas: bigint) => (gas * BigInt(12)) / BigInt(10);

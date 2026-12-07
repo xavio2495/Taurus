@@ -13,7 +13,7 @@ import { ADDRESSES, EXPLORER, LAUNCH } from "../deployments";
 import { Lines } from "../rule-card";
 import { Bonds } from "./bonds";
 import { deltas, routerAbi, ruleDenied, swapArgs } from "./swap";
-import { connect, margin, retry } from "./wallet";
+import { connect, margin, retry, within } from "./wallet";
 
 const NATIVE = "0x0000000000000000000000000000000000000000";
 const factory = LAUNCH.LaunchFactory as Address;
@@ -67,8 +67,12 @@ export function Launch() {
       const n = BigInt(raw);
       setId(n);
       const fail = (what: string) => (e: Error) => setError(`${what}: ${e.message.split("\n")[0]}`);
-      readInfo(n).then(setInfo, fail("Could not read this launch"));
-      readRule(n).then(setRule, fail("The rule was not checked, so trading is not offered here"));
+      const refused = (e: Error) =>
+        /rule schema's shape/.test(e.message)
+          ? setError(`Refused: this rule's pin counts don't match the schema, so nothing about it is proved and trading is not offered here. (${e.message})`)
+          : fail("The rule was not checked, so trading is not offered here")(e);
+      within(readInfo(n)).then(setInfo, fail("Could not read this launch"));
+      within(readRule(n)).then(setRule, refused);
     });
     return () => clearTimeout(timer);
   }, []);
@@ -116,7 +120,7 @@ export function Launch() {
 function Status() {
   const [parts, setParts] = useState<Awaited<ReturnType<typeof fetchStatus>> | "error">();
   useEffect(() => {
-    fetchStatus(CHECK_RPCS, factory, ADDRESSES.RelayHub).then(setParts, () => setParts("error"));
+    within(fetchStatus(CHECK_RPCS, factory, ADDRESSES.RelayHub)).then(setParts, () => setParts("error"));
   }, []);
   return (
     <section className="mt-8">

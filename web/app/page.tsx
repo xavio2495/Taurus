@@ -8,6 +8,10 @@ import { RuleCard } from "./rule-card";
 
 const section = "mt-10";
 const heading = "text-xl font-semibold";
+const PROOF_SHA: Record<string, string | undefined> = {
+  "Clearing netlist": ADDRESSES.proofNetlistSha256.clearing,
+  "Funding netlist": ADDRESSES.proofNetlistSha256.funding,
+};
 // these two are source-verified on Sourcify only
 const SOURCIFY = [ADDRESSES.PoolManager, ADDRESSES.PositionManager];
 const link = (address: string) =>
@@ -93,6 +97,7 @@ export default function Home() {
                     <OnChain
                       address={address.split(" ")[0] as `0x${string}`}
                       circuit={Number(address.split("#")[1]) || undefined}
+                      proofSha={PROOF_SHA[name]}
                     />
                   </>
                 ) : (
