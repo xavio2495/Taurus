@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatUnits, isAddress, parseUnits, type Address } from "viem";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -85,10 +85,12 @@ export function Auction({ auction }: { auction?: Address }) {
     );
   }, [candidate]);
 
+  const terms = useRef<{ of: Address; config: AuctionState["config"] }>(undefined);
   const refresh = useCallback(async () => {
     if (!address) return;
     try {
-      const next = await readAuction(client, address);
+      const next = await readAuction(client, address, terms.current?.of === address ? terms.current.config : undefined);
+      terms.current = { of: address, config: next.config };
       setState(next);
       setSkew(Number(next.now) - Math.floor(Date.now() / 1000));
       if (account) setOwed(await client.readContract({ address, abi: auctionAbi, functionName: "refunds", args: [account] }));
@@ -106,11 +108,18 @@ export function Auction({ auction }: { auction?: Address }) {
     if (chosen && isAddress(chosen)) setAddress(chosen);
   }, []);
 
+  // the countdown runs by itself, so the chain is polled slowly, more slowly once it is over, and not in a hidden tab
+  const over = state ? state.settled || state.now >= state.config.voidAt : false;
   useEffect(() => {
     const first = setTimeout(refresh);
-    const timer = setInterval(refresh, 5000);
-    return () => { clearTimeout(first); clearInterval(timer); };
+    return () => clearTimeout(first);
   }, [refresh]);
+  useEffect(() => {
+    const seen = () => { if (!document.hidden) refresh(); };
+    const timer = setInterval(seen, over ? 60_000 : 10_000);
+    document.addEventListener("visibilitychange", seen);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", seen); };
+  }, [refresh, over]);
 
   const settled = state?.settled;
   useEffect(() => {

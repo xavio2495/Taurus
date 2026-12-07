@@ -181,11 +181,12 @@ export async function findReceipt(client: PublicClient, hub: Address, chainId: n
   return null;
 }
 
-export async function readAuction(client: PublicClient, auction: Address) {
+/** `known` skips re-reading the terms, which never change. */
+export async function readAuction(client: PublicClient, auction: Address, known?: AuctionConfig) {
   const read = <T>(functionName: string, args: unknown[] = []) =>
     client.readContract({ address: auction, abi: auctionAbi, functionName, args } as Parameters<PublicClient["readContract"]>[0]) as Promise<T>;
   const [config, count, settled, price, block] = await Promise.all([
-    client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" }),
+    known ?? readConfig(client, auction),
     read<bigint>("bidCount"),
     read<boolean>("settled"),
     read<bigint>("clearingPrice"),
@@ -204,6 +205,9 @@ export async function readAuction(client: PublicClient, auction: Address) {
   // the chain's clock, not the browser's
   return { config, bids, settled, price, now: block.timestamp };
 }
+
+type AuctionConfig = Awaited<ReturnType<typeof readConfig>>;
+const readConfig = (client: PublicClient, auction: Address) => client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" });
 
 export type AuctionState = Awaited<ReturnType<typeof readAuction>>;
 

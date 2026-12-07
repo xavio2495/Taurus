@@ -33,6 +33,23 @@ const tokenAbi = parseAbi([
   "function decimals() view returns (uint8)",
 ]);
 
+type Launch = { token: Address; quote: Address; auction: Address };
+
+// a launch's token, quote and auction never change once made, so each is read once and then remembered
+async function launchesOf(client: PublicClient, factory: Address): Promise<Launch[]> {
+  const store = typeof localStorage === "undefined" ? undefined : localStorage;
+  const key = `taurus:launches:${factory.toLowerCase()}`;
+  const known = JSON.parse(store?.getItem(key) ?? "[]") as Launch[];
+  const count = Number(await client.readContract({ address: factory, abi: factoryAbi, functionName: "count" }));
+  const fresh = await Promise.all(Array.from({ length: Math.max(0, count - known.length) }, async (_, i) => {
+    const { token, quote, auction } = await client.readContract({ address: factory, abi: factoryAbi, functionName: "getLaunch", args: [BigInt(known.length + i)] });
+    return { token, quote, auction };
+  }));
+  const all = [...known, ...fresh];
+  if (fresh.length) store?.setItem(key, JSON.stringify(all));
+  return all;
+}
+
 /**
  * Only the demo auction and the factory's own auctions count: any contract can answer getConfig, and a page on
  * this domain must not offer to send one a deposit.
@@ -40,10 +57,7 @@ const tokenAbi = parseAbi([
 export async function isTaurusAuction(client: PublicClient, address: Address, factory: Address, demo?: Address) {
   const wanted = address.toLowerCase();
   if (demo && demo.toLowerCase() === wanted) return true;
-  const count = Number(await client.readContract({ address: factory, abi: factoryAbi, functionName: "count" }));
-  const launches = await Promise.all(Array.from({ length: count }, (_, i) =>
-    client.readContract({ address: factory, abi: factoryAbi, functionName: "getLaunch", args: [BigInt(i)] })));
-  return launches.some((l) => l.auction !== NATIVE && l.auction.toLowerCase() === wanted);
+  return (await launchesOf(client, factory)).some((l) => l.auction !== NATIVE && l.auction.toLowerCase() === wanted);
 }
 
 export type AuctionSummary = {
@@ -63,10 +77,8 @@ export type AuctionSummary = {
 
 /** Every auction of the factory, newest first. Live ones have phase "commit"; sort those by commitEnd for "ending soon". */
 export async function listAuctions(client: PublicClient, factory: Address): Promise<AuctionSummary[]> {
-  const count = Number(await client.readContract({ address: factory, abi: factoryAbi, functionName: "count" }));
-  const { timestamp: now } = await client.getBlock();
-  const one = async (launchId: number): Promise<AuctionSummary | null> => {
-    const { token, quote, auction } = await client.readContract({ address: factory, abi: factoryAbi, functionName: "getLaunch", args: [BigInt(launchId)] });
+  const [launches, { timestamp: now }] = await Promise.all([launchesOf(client, factory), client.getBlock()]);
+  const one = async ({ token, quote, auction }: Launch, launchId: number): Promise<AuctionSummary | null> => {
     if (auction === NATIVE) return null;
     const read = <T>(address: Address, abi: readonly unknown[], functionName: string) =>
       client.readContract({ address, abi, functionName } as Parameters<PublicClient["readContract"]>[0]) as Promise<T>;
@@ -93,6 +105,6 @@ export async function listAuctions(client: PublicClient, factory: Address): Prom
       clearingPrice: price === BigInt(0) ? null : Number(pricePerToken(price, units)),
     };
   };
-  const all = await Promise.all(Array.from({ length: count }, (_, i) => one(count - 1 - i)));
-  return all.filter((a) => a !== null);
+  const all = await Promise.all(launches.map(one));
+  return all.filter((a) => a !== null).reverse();
 }
