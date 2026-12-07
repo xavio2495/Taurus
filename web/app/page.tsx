@@ -31,6 +31,9 @@ export default function Home() {
       <section className={section}>
         <h2 className={heading}>Launches</h2>
         <Launches />
+        <p className="mt-2">
+          <Link className="underline" href="/new">Launch a token</Link>
+        </p>
       </section>
 
       <section className={section}>

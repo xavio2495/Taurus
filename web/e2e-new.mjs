@@ -1,0 +1,76 @@
+// The launcher's page on a local fork: a pool launch of the example rule with a bond, then an uploaded rule
+// that has to be taped out, launched with an auction after the page refuses a bad schedule and a bad file.
+// Setup as in e2e-fork.mjs, then: node e2e-new.mjs
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { parseAbi } from "viem";
+import { SHOTS, client, deployments, start } from "./e2e-fork.mjs";
+import { C } from "../circuits/lib/index.js";
+
+const { LaunchFactory, LaunchBond } = deployments("1952-launch");
+const { Processor, honestCircuitId } = deployments("1952");
+const abi = parseAbi([
+  "struct Launch { address token; address quote; address launcher; address auction; uint256 circuitId; bytes32 netlistHash; bytes32 poolId; }",
+  "function getLaunch(uint256) view returns (Launch)",
+  "function count() view returns (uint256)",
+  "function claimsOf(uint256) view returns (uint256[])",
+  "function nextId() view returns (uint256)",
+]);
+const read = (address, functionName, args = []) => client.readContract({ address, abi, functionName, args });
+
+// a rule nobody has taped out: always allow, flat 0.5%
+const flat = new C(18);
+flat.inputs(18);
+const upload = `${SHOTS}/flat.bin`;
+
+const me = "0x00000000000000000000000000000000000ca11e";
+const { page, problems, url, appears, stop } = await start(me);
+writeFileSync(upload, flat.finalize([1, 0, 1, 0]).bytes);
+try {
+  const launched = async (n) => {
+    await page.getByRole("button", { name: "Launch on testnet" }).click();
+    await appears(page.getByText(new RegExp(`Launched #${n} `)), 120_000);
+    return read(LaunchFactory, "getLaunch", [n]);
+  };
+  const count = await read(LaunchFactory, "count");
+
+  await page.goto(`${url}/new`);
+  await appears(page.getByText(`Already taped out as circuit #${honestCircuitId}`));
+  await page.getByLabel("Name").fill("Site Pool");
+  await page.getByLabel("Symbol").fill("SPOOL");
+  await page.getByLabel(/never rises/).fill("0.001");
+  await page.screenshot({ path: `${SHOTS}/new-pool.png`, fullPage: true });
+  const pool = await launched(count);
+  assert.equal(pool.circuitId, BigInt(honestCircuitId), "the existing circuit is reused");
+  assert.notEqual(pool.poolId, `0x${"0".repeat(64)}`, "pool open");
+  assert.equal((await read(LaunchBond, "claimsOf", [count])).length, 1, "one bond");
+
+  await page.goto(`${url}/new`);
+  await page.locator("input[type=file]").setInputFiles({ name: "bad.bin", mimeType: "application/octet-stream", buffer: Buffer.from([2, 0, 0]) });
+  await appears(page.getByText(/^Refused:/));
+  assert.equal(await page.getByText("Proved:").count(), 0);
+  assert.ok(await page.getByRole("button", { name: "Launch on testnet" }).isDisabled());
+
+  await page.locator("input[type=file]").setInputFiles(upload);
+  await appears(page.getByText("Not on the processor yet"));
+  await page.getByLabel("Name").fill("Site Auction");
+  await page.getByLabel("Symbol").fill("SAUC");
+  await page.getByLabel("Sealed opening auction").check();
+  await page.getByLabel(/Reveal window/).fill("1");
+  const circuits = await read(Processor, "nextId");
+  await page.getByRole("button", { name: "Launch on testnet" }).click();
+  await appears(page.getByText("Reveal hours must be a whole number from 24"));
+  assert.equal(await read(Processor, "nextId"), circuits, "nothing was sent for a bad schedule");
+  await page.getByLabel(/Reveal window/).fill("24");
+  await page.screenshot({ path: `${SHOTS}/new-auction.png`, fullPage: true });
+  const auction = await launched(count + 1n);
+  assert.equal(auction.circuitId, circuits + 1n, "the upload was taped out");
+  assert.notEqual(BigInt(auction.auction), 0n, "auction created");
+
+  await page.getByRole("link", { name: /Open launch/ }).click();
+  await appears(page.getByText("The pool is not open yet"));
+  assert.deepEqual(problems, []);
+  console.log("new e2e ok", SHOTS);
+} finally {
+  await stop();
+}

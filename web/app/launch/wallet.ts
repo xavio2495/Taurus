@@ -1,5 +1,5 @@
-import { createWalletClient, custom, defineChain, type EIP1193Provider } from "viem";
-import { RPC } from "../chain";
+import { createWalletClient, custom, defineChain, type Abi, type Address, type EIP1193Provider } from "viem";
+import { RPC, client } from "../chain";
 import { CHAIN_ID } from "../deployments";
 
 const chain = defineChain({
@@ -35,3 +35,14 @@ export const within = <T>(read: Promise<T>, ms = 30_000): Promise<T> =>
 
 // gas passed to the wallet, so it does not estimate again on a node that is behind
 export const margin = (gas: bigint) => (gas * BigInt(12)) / BigInt(10);
+
+type Call = { address: Address; abi: Abi; functionName: string; args: readonly unknown[]; value?: bigint };
+
+/** Estimate (waiting for a node that is behind), send, and wait for a successful receipt. */
+export async function send(wallet: Awaited<ReturnType<typeof connect>>, call: Call) {
+  const gas = await retry(() => client.estimateContractGas({ ...call, account: wallet.account.address }), 5);
+  const hash = await wallet.writeContract({ ...call, gas: margin(gas) });
+  const receipt = await client.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw new Error(`${call.functionName} failed: ${hash}`);
+  return receipt;
+}

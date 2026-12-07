@@ -1,6 +1,7 @@
 // A real buy and sell on the deployed site, in a headless browser whose wallet is a testnet key.
 //   flock ~/.cache/taurus-keys/keyA.lock node --dns-result-order=ipv4first e2e.mjs
 //   … node e2e.mjs refute     instead: the launcher bonds a false claim on the trap and the same wallet refutes it
+//   … node e2e.mjs launch     instead: launch a pool of the example rule from /new, with a 0.001 OKB bond
 // The key stays in this process: the page only gets a window.ethereum that forwards to it.
 // Env: SITE, RPC, KEY_FILE (KEY=…), CHROMIUM (browser binary), SHOTS (screenshot folder), SPEND (OKB).
 import assert from "node:assert/strict";
@@ -70,6 +71,29 @@ async function tradeRun(page, open) {
   console.log("spent", formatEther(balance - (await client.getBalance({ address: account.address }))), "OKB net, including gas");
 }
 
+async function launchRun(page) {
+  const start = await client.getBalance({ address: account.address });
+  await page.goto(`${SITE}/new`);
+  await page.getByText(/Already taped out as circuit/).waitFor({ timeout: 90_000 });
+  await page.getByLabel("Name").fill("Taurus Site");
+  await page.getByLabel("Symbol").fill("TSITE");
+  await page.getByLabel(/never rises/).fill("0.001");
+  await page.getByRole("button", { name: "Launch on testnet" }).click();
+  const status = page.getByRole("status").filter({ hasText: /^Launched #/ });
+  await status.waitFor({ timeout: 180_000 });
+  console.log(await status.textContent());
+  await page.screenshot({ path: `${SHOTS}/live-launched.png`, fullPage: true });
+  for (const hash of sent) {
+    const receipt = await client.waitForTransactionReceipt({ hash });
+    assert.equal(receipt.status, "success", hash);
+    console.log(`  ${EXPLORER}${hash} gas ${receipt.gasUsed}`);
+  }
+  await page.getByRole("link", { name: /Open launch/ }).click();
+  await page.getByRole("heading", { name: "Trade" }).waitFor({ timeout: 90_000 });
+  console.log("launch page:", page.url());
+  console.log("key A cost", formatEther(start - (await client.getBalance({ address: account.address }))), "OKB, of which 0.001 is the bond");
+}
+
 async function refuteRun(page, open) {
   const { LaunchBond } = JSON.parse(readFileSync(new URL("../contracts/deployments/1952-launch.json", import.meta.url)));
   const abi = parseAbi(["function post(uint256 launchId, uint8 kind, uint16 param, address currency, uint256 amount) payable returns (uint256)"]);
@@ -134,7 +158,8 @@ try {
     await page.getByRole("heading", { name: "Trade" }).waitFor({ timeout: 60_000 });
   };
 
-  if (process.argv[2] === "refute") await refuteRun(page, open);
+  if (process.argv[2] === "launch") await launchRun(page);
+  else if (process.argv[2] === "refute") await refuteRun(page, open);
   else await tradeRun(page, open);
   assert.deepEqual(problems, []);
 } finally {
