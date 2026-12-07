@@ -19,7 +19,7 @@ const link = (address: string) =>
 
 export default function Home() {
   return (
-    <main className="page narrow">
+    <main className="mx-auto w-full max-w-3xl px-4 py-8">
       <h1 className="mt-6 text-3xl font-semibold">Taurus</h1>
       <p className="mt-2">
         A sealed one-price opening auction, then Uniswap v4 trading under rules your browser checks on every input.
@@ -54,7 +54,7 @@ export default function Home() {
 
       <section className={section}>
         <h2 className={heading}>Gas</h2>
-        <table className="table mt-2">
+        <table className="mt-2 w-full text-left text-sm">
           <thead>
             <tr>
               <th>Action</th>

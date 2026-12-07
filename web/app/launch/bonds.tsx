@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { encodeAbiParameters, formatUnits, keccak256, parseAbi, toHex, type Address, type Hex } from "viem";
 import { fetchBonds } from "../../../circuits/checker/chain.js";
@@ -137,7 +138,7 @@ export function Bonds({ launchId, circuitId, r }: { launchId: bigint; circuitId:
             const open = !b.closed && b.end > now;
             const found = open ? counterexample(r, b.kind, b.param) : null;
             return (
-              <li key={b.id} className="card">
+              <li key={b.id} className="border p-4">
                 <p>
                   <strong>{b.money}</strong> on “{SENTENCES[b.kind](b.param)}”
                 </p>
@@ -152,13 +153,15 @@ export function Bonds({ launchId, circuitId, r }: { launchId: bigint; circuitId:
                     <p className={`text-sm ${red}`}>
                       The checker found an input that breaks this claim. If you refute it, you receive half; half is burned.
                     </p>
-                    <button
-                      className="btn mt-2"
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      className="mt-2"
                       disabled={busy}
                       onClick={() => run(b.id, found)}
                     >
                       Refute
-                    </button>
+                    </Button>
                   </>
                 )}
               </li>

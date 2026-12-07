@@ -1,138 +1,143 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-/* Colour is meaning: green and crimson belong to the checker's results only, gold to the brand and testnet. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* The theme is black and white. Green and red are the only colour: proved or warning, price up or down. */
 :root {
-  --background: #f5f6fb;
-  --surface: #ffffff;
-  --foreground: #151a45;
-  --muted: #5a5f85;
-  --line: #dcdeee;
-  --primary: #3641d6;
-  --on-primary: #ffffff;
-  --gold: #e7a71b;
-  --on-gold: #2b1d00;
-  --proved: #0b6e59;
-  --proved-wash: #e0f3ee;
-  --warn: #b4233f;
-  --warn-wash: #fce6ea;
-  --gold-wash: #fcefd0;
   color-scheme: light;
+  --primary: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+  --proved: oklch(0.52 0.13 155);
+  --warn: oklch(0.55 0.22 27);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #101332;
-    --surface: #191d45;
-    --foreground: #eceeff;
-    --muted: #a9aed4;
-    --line: #30366a;
-    --primary: #98a0ff;
-    --on-primary: #101332;
-    --gold: #f2bd45;
-    --on-gold: #2b1d00;
-    --proved: #56d3b0;
-    --proved-wash: #0f3b3c;
-    --warn: #ff8497;
-    --warn-wash: #47203f;
-    --gold-wash: #43361f;
     color-scheme: dark;
+  --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+    --proved: oklch(0.76 0.16 155);
+    --warn: oklch(0.72 0.18 22);
   }
 }
 
 @theme inline {
+  --font-sans: var(--font-sans);
   --color-background: var(--background);
-  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
   --color-primary: var(--primary);
-  --color-gold: var(--gold);
+  --color-muted: var(--muted);
   --color-proved: var(--proved);
   --color-warn: var(--warn);
-  --font-sans: var(--font-body), system-ui, sans-serif;
-  --font-display: var(--font-heading), system-ui, sans-serif;
-  /* type scale, ratio 1.25 from 16px */
-  --text-sm: 0.875rem;
-  --text-base: 1rem;
-  --text-lg: 1.25rem;
-  --text-xl: 1.5625rem;
-  --text-2xl: 1.9375rem;
-  --text-3xl: 2.4375rem;
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
   body {
-    background: var(--background);
-    color: var(--foreground);
-    font-family: var(--font-sans);
-    line-height: 1.55;
+    @apply bg-background text-foreground;
   }
-  h1, h2, h3 {
-    font-family: var(--font-display);
-    line-height: 1.15;
-    text-wrap: balance;
-  }
-  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 2px;
+  html {
+    @apply font-sans;
   }
   @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   }
-}
-
-@layer components {
-  .page { width: 100%; max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
-  .narrow { max-width: 46rem; }
-
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-    min-height: 2.75rem; padding: 0.5rem 1.1rem; border-radius: 0.625rem;
-    border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer;
-  }
-  .btn:hover:not(:disabled) { border-color: var(--primary); }
-  .btn:disabled { opacity: 0.5; cursor: default; }
-  .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-  .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
-
-  .field {
-    display: block; width: 100%; margin-top: 0.25rem; min-height: 2.75rem; padding: 0.5rem 0.75rem;
-    border-radius: 0.625rem; border: 1px solid var(--line); background: var(--surface);
-  }
-
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; }
-  .tile { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 0.875rem; padding: 0.875rem; }
-  a.tile:hover { border-color: var(--primary); }
-
-  /* The hallmark: the one shape that is not a rounded rectangle, kept for what the checker found. */
-  .stamp {
-    display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.8rem;
-    font-size: var(--text-sm); font-weight: 700; line-height: 1.4;
-    clip-path: polygon(0.5rem 0, calc(100% - 0.5rem) 0, 100% 50%, calc(100% - 0.5rem) 100%, 0.5rem 100%, 0 50%);
-  }
-  .stamp-proved { background: var(--proved-wash); color: var(--proved); }
-  .stamp-warn { background: var(--warn-wash); color: var(--warn); }
-  .stamp-live { background: var(--gold-wash); color: var(--foreground); }
-  .stamp-quiet { background: var(--line); color: var(--muted); }
-
-  .table { width: 100%; text-align: left; font-size: var(--text-sm); font-variant-numeric: tabular-nums; border-collapse: collapse; }
-  .table th { font-weight: 600; color: var(--muted); padding: 0.4rem 0.5rem 0.4rem 0; }
-  .table td { border-top: 1px solid var(--line); padding: 0.5rem 0.5rem 0.5rem 0; }
-
-  .toasts {
-    position: fixed; z-index: 50; bottom: 1rem; right: 1rem; left: 1rem; display: flex; flex-direction: column;
-    align-items: flex-end; gap: 0.5rem; pointer-events: none;
-  }
-  .toast {
-    pointer-events: auto; width: min(24rem, 100%); background: var(--surface); border: 1px solid var(--line);
-    border-left: 4px solid var(--gold); border-radius: 0.625rem; padding: 0.75rem 1rem; box-shadow: 0 8px 28px rgb(10 12 40 / 0.18);
-  }
-  .toast-ok { border-left-color: var(--proved); }
-  .toast-failed { border-left-color: var(--warn); }
-
-  .modal {
-    margin: auto; width: min(28rem, calc(100% - 2rem)); padding: 1.5rem; border-radius: 1rem;
-    border: 1px solid var(--line); background: var(--surface); color: var(--foreground);
-  }
-  .modal::backdrop { background: rgb(8 10 32 / 0.6); }
 }

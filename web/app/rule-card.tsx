@@ -47,7 +47,7 @@ export function RuleCard({ title, hex, circuit }: { title: string; hex: string; 
   }, [hex, circuit]);
 
   return (
-    <article className="card" aria-live="polite">
+    <article className="border p-4" aria-live="polite">
       <h3 className="font-semibold">{title}</h3>
       {!result ? (
         <p className="mt-2">Reading the netlist and checking every input in your browser…</p>
@@ -70,9 +70,14 @@ export function Lines({ r, sha, ms }: { r: ReturnType<typeof check>; sha: string
     <>
       <ul className="mt-3 space-y-2">
         {card(r).map((l) => (
-          <li key={l.text} className={l.ok ? "text-proved" : "text-warn"}>
-            <strong>{l.ok ? "Proved" : "Warning"}:</strong> {l.text}
-            {l.counterexample && <span className="block break-words font-mono text-sm">e.g. {l.counterexample}</span>}
+          <li key={l.text}>
+            <span className={`font-semibold ${l.ok ? "text-proved" : "text-warn"}`}>{l.ok ? "Proved:" : "Warning:"}</span> {l.text}
+            {l.counterexample && (
+              <details className="text-sm text-muted-foreground">
+                <summary className="cursor-pointer">Details</summary>
+                <span className="block break-words font-mono">e.g. {l.counterexample}</span>
+              </details>
+            )}
           </li>
         ))}
       </ul>

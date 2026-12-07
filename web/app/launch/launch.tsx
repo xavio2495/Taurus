@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useCallback, useEffect, useState } from "react";
 import {
   formatUnits, parseAbi, parseUnits,
@@ -23,8 +25,6 @@ const stateViewAbi = parseAbi(["function getSlot0(bytes32) view returns (uint160
 const hookAbi = parseAbi([
   "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
 ]);
-const input = "field";
-const button = "btn";
 const red = "text-warn";
 
 type Info = {
@@ -244,11 +244,11 @@ function Trade({ info, warnings }: { info: Info; warnings: number }) {
       </fieldset>
       <label className="block">
         Amount to spend ({spend.symbol})
-        <input className={input} inputMode="decimal" required value={text} onChange={(e) => { setText(e.target.value); setNote(""); }} />
+        <Input  inputMode="decimal" required value={text} onChange={(e) => { setText(e.target.value); setNote(""); }} />
       </label>
       <div className="flex gap-3">
-        <button type="button" className={button} disabled={busy || !text} onClick={() => run(false)}>Preview</button>
-        <button className={button} disabled={busy || !text}>{buy ? "Buy" : "Sell"}</button>
+        <Button type="button" size="lg" variant="outline" disabled={busy || !text} onClick={() => run(false)}>Preview</Button>
+        <Button type="submit" size="lg" disabled={busy || !text}>{buy ? "Buy" : "Sell"}</Button>
       </div>
       <p className="text-sm opacity-70">
         Uses the Uniswap v4 test router and stops if the pool price moves more than 5%.

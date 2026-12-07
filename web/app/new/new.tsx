@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -39,8 +42,6 @@ const REFUSALS: Record<string, string> = {
   BadConfig: "The auction refused these settings.",
 };
 
-const input = "field";
-const button = "btn";
 const red = "text-warn";
 
 const AUCTION_FIELDS: [name: keyof AuctionForm, label: string, value: string][] = [
@@ -175,11 +176,11 @@ export function NewLaunch({ honest }: { honest: string }) {
     <form className="mt-6 space-y-8" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}>
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">1. The trading rule</h2>
-        <button type="button" className={button} onClick={example}>Use the honest example</button>
+        <Button type="button" size="lg" variant="outline" onClick={example}>Use the honest example</Button>
         <label className="block">
           Or upload netlist bytes (.hex or .bin)
-          <input
-            type="file" accept=".hex,.bin" className={input}
+          <Input
+            type="file" accept=".hex,.bin"
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) pick(async () => ruleBytes(new Uint8Array(await file.arrayBuffer())) as Uint8Array<ArrayBuffer>);
@@ -208,9 +209,9 @@ export function NewLaunch({ honest }: { honest: string }) {
 
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">3. The token</h2>
-        <label className="block">Name<input name="name" className={input} required maxLength={40} /></label>
-        <label className="block">Symbol<input name="symbol" className={input} required maxLength={11} /></label>
-        <label className="block">Total supply<input name="supply" className={input} inputMode="decimal" defaultValue="1000000000" required /></label>
+        <label className="block">Name<Input name="name"  required maxLength={40} /></label>
+        <label className="block">Symbol<Input name="symbol"  required maxLength={11} /></label>
+        <label className="block">Total supply<Input name="supply"  inputMode="decimal" defaultValue="1000000000" required /></label>
         <fieldset className="flex flex-wrap gap-4">
           <legend className="mb-1">How it opens</legend>
           <label><input type="radio" name="open" checked={!withAuction} onChange={() => setWithAuction(false)} /> Pool only</label>
@@ -218,18 +219,18 @@ export function NewLaunch({ honest }: { honest: string }) {
         </fieldset>
         <p className="text-sm">Pool-only launches are priced in OKB. An opening auction can also be priced in test USDT0.</p>
         {!withAuction ? (
-          <label className="block">Starting price: tokens per 1 OKB<input name="price" className={input} inputMode="decimal" defaultValue="1000000" required /></label>
+          <label className="block">Starting price: tokens per 1 OKB<Input name="price"  inputMode="decimal" defaultValue="1000000" required /></label>
         ) : (
           <>
             <label className="block">
               Priced in
-              <select name="quote" className={input}>
+              <NativeSelect name="quote" className="w-full">
                 <option value={NATIVE}>OKB</option>
                 <option value={ADDRESSES.TestUSDT0}>Test USDT0</option>
-              </select>
+              </NativeSelect>
             </label>
             {AUCTION_FIELDS.map(([name, label, value]) => (
-              <label key={name} className="block">{label}<input name={name} className={input} inputMode="decimal" defaultValue={value} required /></label>
+              <label key={name} className="block">{label}<Input name={name}  inputMode="decimal" defaultValue={value} required /></label>
             ))}
           </>
         )}
@@ -243,12 +244,12 @@ export function NewLaunch({ honest }: { honest: string }) {
         {rule && provedClaims(rule.r).map((c, i) => (
           <label key={`${rule.sha}${c.kind}`} className="block">
             “{c.text}” — OKB to bond
-            <input name={`bond${i}`} className={input} inputMode="decimal" placeholder="0" />
+            <Input name={`bond${i}`}  inputMode="decimal" placeholder="0" />
           </label>
         ))}
       </section>
 
-      <button className="btn btn-primary" disabled={busy || !rule || !!done}>Launch on testnet</button>
+      <Button type="submit" size="lg" disabled={busy || !rule || !!done}>Launch on testnet</Button>
       {status && <p role="status" className="break-words">{status}</p>}
       {error && <p role="alert" className={`break-words ${red}`}>{error}</p>}
       {done && (

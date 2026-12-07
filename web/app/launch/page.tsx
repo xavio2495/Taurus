@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Launch · Taurus (Testnet)" };
 
 export default function Page() {
   return (
-    <main className="page narrow">
+    <main className="mx-auto w-full max-w-3xl px-4 py-8">
       <p className="mt-4">
         <Link className="underline" href="/">
           All launches
