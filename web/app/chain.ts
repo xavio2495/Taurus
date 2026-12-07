@@ -1,12 +1,19 @@
-import { createPublicClient, http, parseAbi } from "viem";
+import { createPublicClient, defineChain, http, parseAbi } from "viem";
 
 export const RPC = process.env.NEXT_PUBLIC_RPC ?? "https://testrpc.xlayer.tech";
 // the checks read through two independent nodes and stop if they disagree
 // A node given at build time does not replace the second one, except a local one used by the tests.
 const local = /\/\/(127\.0\.0\.1|localhost)[:/]/.test(RPC);
 export const CHECK_RPCS = local || RPC.includes(",") ? RPC : `${RPC},https://xlayer-testnet.drpc.org`;
-// the public testnet RPC refuses batches of more than 10 calls
-export const client = createPublicClient({ transport: http(RPC, { batch: { batchSize: 10 }, retryCount: 2 }) });
+const chain = defineChain({
+  id: 1952,
+  name: "X Layer testnet",
+  nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 },
+  rpcUrls: { default: { http: [RPC] } },
+  contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } },
+});
+// reads made together travel as one Multicall3 call; the public testnet RPC refuses batches of more than 10
+export const client = createPublicClient({ chain, batch: { multicall: true }, transport: http(RPC, { batch: { batchSize: 10 }, retryCount: 2 }) });
 export const processorAbi = parseAbi([
   "function netlist(uint256) view returns (bytes)",
   "function circuitInfo(uint256) view returns (uint32 nIn, uint32 nOut, uint32 nState, uint32 gates)",

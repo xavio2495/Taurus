@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import type { Address } from "viem";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fetchMarket } from "../../../circuits/checker/market.js";
 import { RPC } from "../chain";
@@ -57,7 +58,8 @@ export function Market({ id, info, metadata, children }: {
     <>
       <header className="flex flex-wrap items-start gap-4">
         <TokenImage src={metadata?.image} symbol={info.symbol} className="size-20" />
-        <div className="min-w-0 grow">
+        {/* basis 0: the text stays beside the picture however long it gets */}
+        <div className="min-w-0 flex-1 basis-0">
           <h1 className="text-2xl font-bold break-words">
             <bdi>{info.name}</bdi> <bdi className="font-normal text-muted-foreground">{info.symbol}</bdi>
           </h1>
@@ -66,12 +68,13 @@ export function Market({ id, info, metadata, children }: {
           )}
           <p className="text-sm text-muted-foreground">
             by <a className="underline" href={EXPLORER + info.launcher} target="_blank" rel="noopener noreferrer">{short(info.launcher)}</a>
-            {market?.open && `, opened ${span(now - market.openedAt)} ago`}. Token{" "}
+            {BigInt(info.poolId) !== BigInt(0) && `, opened ${market?.open ? span(now - market.openedAt) : "…"} ago`}. Token{" "}
             <a className="underline" href={EXPLORER + info.token} target="_blank" rel="noopener noreferrer">{short(info.token)}</a>
           </p>
         </div>
+        {BigInt(info.poolId) !== BigInt(0) && !market?.open && <Skeleton className="h-14 w-full sm:w-96" />}
         {market?.open && (
-          <dl className="flex gap-6 tabular-nums">
+          <dl className="flex min-h-14 w-full gap-6 tabular-nums sm:w-96">
             <div>
               <dt className="text-sm text-muted-foreground">Market cap</dt>
               <dd className="text-xl font-semibold">{amount(market.marketCap)} {info.quoteSymbol}</dd>

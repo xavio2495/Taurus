@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Address } from "viem";
+import { parseAbi, type Address } from "viem";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -23,6 +23,7 @@ type Market =
   | { open: true; quote: string; price: number; marketCap: number; change24h: number; volume24h: number; sinceOpen: boolean; openedAt: number };
 type Row = {
   id: number; name: string; symbol: string; launcher: Address; auction: boolean;
+  token: Address; quote: Address; poolId: `0x${string}`; netlistHash: string;
   image?: string; market?: Market | null; warnings?: number | null;
 };
 
@@ -37,9 +38,39 @@ async function list(): Promise<Row[]> {
         client.readContract({ address: l.token, abi: tokenAbi, functionName: "name" }),
         client.readContract({ address: l.token, abi: tokenAbi, functionName: "symbol" }),
       ]);
-      return { id, name: tokenName(name), symbol: ticker(symbol), launcher: l.launcher, auction: BigInt(l.auction) !== BigInt(0) };
+      return {
+        id, name: tokenName(name), symbol: ticker(symbol), launcher: l.launcher, auction: BigInt(l.auction) !== BigInt(0),
+        token: l.token, quote: l.quote, poolId: l.poolId, netlistHash: l.netlistHash,
+      };
     }),
   );
+}
+
+const poolAbi = parseAbi([
+  "function getSlot0(bytes32) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
+  "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
+  "function totalSupply() view returns (uint256)",
+  "function decimals() view returns (uint8)",
+]);
+
+// price and market cap from the current state, which every tile can get in one round; the 24h change follows
+async function current(r: Row): Promise<Market> {
+  if (BigInt(r.poolId) === BigInt(0)) return { open: false };
+  const [[sqrt], pool, supply, decimals] = await Promise.all([
+    client.readContract({ address: ADDRESSES.StateView as Address, abi: poolAbi, functionName: "getSlot0", args: [r.poolId] }),
+    client.readContract({ address: LAUNCH.RuleHook as Address, abi: poolAbi, functionName: "pools", args: [r.poolId] }),
+    client.readContract({ address: r.token, abi: poolAbi, functionName: "totalSupply" }),
+    BigInt(r.quote) === BigInt(0) ? 18 : client.readContract({ address: r.quote, abi: poolAbi, functionName: "decimals" }),
+  ]);
+  const [, , volume, , openedAt, , tokenIs0] = pool;
+  const ratio = (Number(sqrt) / 2 ** 96) ** 2; // raw currency1 per raw currency0
+  const price = (tokenIs0 ? ratio : 1 / ratio) * 10 ** (18 - decimals);
+  const young = Number(openedAt) > Date.now() / 1000 - 86400;
+  return {
+    open: true, quote: r.quote, price, marketCap: price * (Number(supply) / 1e18), change24h: NaN,
+    // a pool younger than a day has traded all its volume inside the window
+    volume24h: young ? (Number(volume) / 1e18) * price : 0, sinceOpen: young, openedAt: Number(openedAt),
+  };
 }
 
 // market figures cost several reads, so they are kept for a minute
@@ -78,10 +109,14 @@ export function Feed() {
         if (!alive) return;
         setRows(found);
         setNow(Date.now() / 1000);
-        each(found, async (r) => patch(r.id, { image: (await readMetadata(r.id))?.image }));
-        each(found, async (r) => patch(r.id, { warnings: await warningsOf(r.id) }), 1);
-        // once more after a pause: the public node refuses bursts
-        each(found, async (r) => patch(r.id, { market: await market(r.id).catch(() => new Promise<Market>((done, fail) => setTimeout(() => market(r.id).then(done, fail), 4000))).catch(() => null) }));
+        found.forEach((r) => readMetadata(r.id).then((m) => patch(r.id, { image: m?.image })));
+        const stamped = Promise.all([contractsCanChange(), ...found.map((r) => warningsOf(r.id, r.netlistHash).then((warnings) => patch(r.id, { warnings })))]);
+        // figures for every tile at once, then the slower 24h history a few at a time
+        // (the history waits for the stamps: the node rate limits, and the stamps matter more)
+        Promise.all([...found.map((r) => current(r).then((m) => patch(r.id, { market: m }), () => patch(r.id, { market: null }))), stamped]).then(() =>
+          // once more after a pause: the public node refuses bursts
+          each(found.filter((r) => BigInt(r.poolId) !== BigInt(0)), async (r) =>
+            patch(r.id, { market: await market(r.id).catch(() => new Promise<Market>((done, fail) => setTimeout(() => market(r.id).then(done, fail), 4000))) }), 2));
       },
       () => setRows("error"),
     );

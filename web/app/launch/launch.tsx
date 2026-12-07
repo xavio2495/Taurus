@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
 import {
@@ -8,7 +9,8 @@ import {
   type Address,
 } from "viem";
 import { card } from "../../../circuits/checker/card.js";
-import { check } from "../../../circuits/checker/check.js";
+import type { check } from "../../../circuits/checker/check.js";
+import { checkRule } from "../check";
 import { fetchRule, fetchStatus } from "../../../circuits/checker/chain.js";
 import { CHECK_RPCS, client, factoryAbi, tokenAbi } from "../chain";
 import { ADDRESSES, LAUNCH } from "../deployments";
@@ -59,7 +61,7 @@ async function readInfo(id: bigint): Promise<Info> {
 async function readRule(id: bigint): Promise<Rule> {
   // throws if the bytes on the processor are not the ones the factory recorded
   const rule = await fetchRule(CHECK_RPCS, factory, id);
-  return { r: check(rule.bytes), sha: rule.sha, circuit: String(rule.circuitId) };
+  return { r: await checkRule(rule.bytes), sha: rule.sha, circuit: String(rule.circuitId) };
 }
 
 export function Launch() {
@@ -82,9 +84,14 @@ export function Launch() {
         /rule schema's shape/.test(e.message)
           ? setError(`Refused: this rule's pin counts don't match the schema, so nothing about it is proved and trading is not offered here. (${e.message})`)
           : fail("The rule was not checked, so trading is not offered here")(e);
-      within(readInfo(n)).then(setInfo, fail("Could not read this launch"));
+      // the creator's text arrives with the header, so nothing below it moves later
+      const late = new Promise<null>((done) => setTimeout(done, 1500, null));
+      within(Promise.all([readInfo(n), Promise.race([readMetadata(n), late])])).then(([found, text]) => {
+        setMetadata(text);
+        setInfo(found);
+        readMetadata(n).then(setMetadata);
+      }, fail("Could not read this launch"));
       within(readRule(n)).then(setRule, refused);
-      readMetadata(n).then(setMetadata);
       contractsCanChange().then(setCanChange);
     });
     return () => clearTimeout(timer);
@@ -103,7 +110,7 @@ export function Launch() {
           {(market) => (
             <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
               <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
-                {rule && <Trade info={info} warned={warned} />}
+                {rule ? <Trade info={info} warned={warned} /> : !error && <Skeleton className="h-[17.5rem]" />}
                 <section aria-live="polite" className="border p-4">
                   <h2 className="text-lg font-semibold">This token&apos;s trading rule</h2>
                   {rule ? (
@@ -119,7 +126,7 @@ export function Launch() {
                       <RuleState poolId={info.poolId} />
                     </details>
                   ) : (
-                    !error && <p className="mt-2">Reading the netlist and checking every input in your browser…</p>
+                    !error && <p className="mt-2 min-h-12">Reading the netlist and checking every input in your browser…</p>
                   )}
                 </section>
                 {rule && id !== undefined && <Bonds launchId={id} circuitId={BigInt(rule.circuit)} r={rule.r} />}

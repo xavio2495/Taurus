@@ -59,14 +59,15 @@ export function apply(history: History, logs: Log[], pool: Pool): History {
   };
 }
 
-async function rpc(url: string, calls: [string, unknown[]][]): Promise<unknown[]> {
+// with `pruned`, a block the node no longer serves answers null
+async function rpc(url: string, calls: [string, unknown[]][], pruned = false): Promise<unknown[]> {
   const body = calls.map(([method, params], id) => ({ jsonrpc: "2.0", id, method, params }));
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const replies = (await response.json()) as { id: number; result?: unknown; error?: { message: string } }[];
   if (!Array.isArray(replies) || replies.length !== body.length) throw new Error("the node refused a batch");
   return replies.sort((a, b) => a.id - b.id).map((r) => {
-    if (r.error) throw new Error(r.error.message);
-    return r.result;
+    if (r.error && !(pruned && /block not found/i.test(r.error.message))) throw new Error(r.error.message);
+    return r.error ? null : r.result;
   });
 }
 
@@ -78,13 +79,19 @@ export async function scan(url: string, pool: Pool, report: (h: History, done: b
   const key = `taurus:history:${pool.poolManager}:${pool.poolId}`;
   let history = JSON.parse(localStorage.getItem(key) ?? "null") as History | null;
   if (!history) {
-    // the block the token was created in
+    // the block the token was created in, ten probes to a request
     let lo = 0;
     let hi = head;
     while (lo < hi) {
-      const mid = Math.floor((lo + hi) / 2);
-      if ((await rpc(url, [["eth_getCode", [pool.token, hex(mid)]]]))[0] === "0x") lo = mid + 1;
-      else hi = mid;
+      const probes = [...new Set(Array.from({ length: BATCH }, (_, i) => lo + Math.floor(((hi - lo) * (i + 1)) / (BATCH + 1))))];
+      const codes = await rpc(url, probes.map((n): [string, unknown[]] => ["eth_getCode", [pool.token, hex(n)]]), true);
+      // a block too old to be served is from before the token
+      const first = codes.findIndex((code) => code !== null && code !== "0x");
+      if (first === -1) lo = probes[probes.length - 1] + 1;
+      else {
+        hi = probes[first];
+        if (first > 0) lo = probes[first - 1] + 1;
+      }
     }
     history = { from: lo, next: lo, trades: [], balances: {} };
   }

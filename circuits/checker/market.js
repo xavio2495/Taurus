@@ -9,8 +9,8 @@ const words = (data) => (data.slice(2).match(/.{64}/g) ?? []).map((w) => BigInt(
 const address = (n) => "0x" + n.toString(16).padStart(40, "0");
 const hex = (n) => "0x" + n.toString(16);
 
-// calls: [method, params][] → results in order
-async function batch(rpc, calls) {
+// calls: [method, params][] → results in order. With `pruned`, a block the node no longer serves answers null.
+async function batch(rpc, calls, pruned = false) {
   const out = [];
   for (let i = 0; i < calls.length; i += BATCH) {
     const body = calls.slice(i, i + BATCH).map(([method, params], id) => ({ jsonrpc: "2.0", id, method, params }));
@@ -19,8 +19,8 @@ async function batch(rpc, calls) {
     if (!Array.isArray(replies)) throw new Error(replies?.error?.message ?? "bad reply from the node");
     replies.sort((a, b) => a.id - b.id);
     for (const r of replies) {
-      if (r.error) throw new Error(r.error.message);
-      out.push(r.result);
+      if (r.error && !(pruned && /block not found/i.test(r.error.message))) throw new Error(r.error.message);
+      out.push(r.error ? null : r.result);
     }
     if (replies.length !== body.length) throw new Error("the node dropped part of a batch");
   }
@@ -29,13 +29,20 @@ async function batch(rpc, calls) {
 const one = async (rpc, method, params) => (await batch(rpc, [[method, params]]))[0];
 const call = (to, data, block = "latest") => ["eth_call", [{ to, data }, block]];
 
-// the first block in [0, head] for which `test` is true, given that it stays true afterwards
-async function firstBlock(head, test) {
+// the first block in [0, head] whose answer to `ask` passes `test`, given that it keeps passing afterwards.
+// Ten probes travel in one batch, so a 50 million block chain takes 8 round trips. The node keeps no old state; a
+// block it cannot serve is far older than anything searched for here, so it counts as not passing.
+async function firstBlock(rpc, head, ask, test) {
   let lo = 0n, hi = head;
   while (lo < hi) {
-    const mid = (lo + hi) / 2n;
-    if (await test(mid)) hi = mid;
-    else lo = mid + 1n;
+    const probes = [...new Set(Array.from({ length: BATCH }, (_, i) => lo + ((hi - lo) * BigInt(i + 1)) / BigInt(BATCH + 1)))];
+    const answers = await batch(rpc, probes.map((n) => ask(hex(n))), true);
+    const first = answers.findIndex((a) => a !== null && test(a));
+    if (first === -1) lo = probes.at(-1) + 1n;
+    else {
+      hi = probes[first];
+      if (first > 0) lo = probes[first - 1] + 1n;
+    }
   }
   return lo;
 }
@@ -60,9 +67,9 @@ export async function fetchMarket(rpc, { factory, stateView }, launchId) {
   const sinceOpen = openedAt > now - DAY;
   // Blocks are found by what they hold or by timestamp, so no block time is assumed. For a young pool it has to
   // be by content: several blocks can share the opening second, some from before the pool existed.
-  const then = await firstBlock(block, sinceOpen
-    ? async (n) => BigInt("0x0" + (await one(rpc, ...call(stateView, "0xc815641c" + l.poolId, hex(n)))).slice(2, 66)) !== 0n
-    : async (n) => BigInt((await one(rpc, "eth_getBlockByNumber", [hex(n), false])).timestamp) >= now - DAY);
+  const then = sinceOpen
+    ? await firstBlock(rpc, block, (n) => call(stateView, "0xc815641c" + l.poolId, n), (r) => BigInt("0x0" + r.slice(2, 66)) !== 0n)
+    : await firstBlock(rpc, block, (n) => ["eth_getBlockByNumber", [n, false]], (b) => BigInt(b.timestamp) >= now - DAY);
   const [oldSlot, oldPool] = await batch(rpc, reads(hex(then)));
 
   const unit = 10 ** (18 - (native ? 18 : Number(words(decimals)[0])));
@@ -88,7 +95,7 @@ export async function fetchHolders(rpc, { factory, poolManager }, launchId, { st
   const key = `taurus:holders:${factory}:${l.token}`.toLowerCase();
   let saved = JSON.parse(store?.getItem(key) ?? "null");
   if (!saved) {
-    const born = await firstBlock(head, async (n) => (await one(rpc, "eth_getCode", [l.token, hex(n)])) !== "0x");
+    const born = await firstBlock(rpc, head, (n) => ["eth_getCode", [l.token, n]], (code) => code !== "0x");
     saved = { from: Number(born), next: Number(born), balances: {} };
   }
   const ranges = [];
