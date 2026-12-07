@@ -76,6 +76,7 @@ contract OpeningAuction {
     error BadProof();
     error NotFunded();
     error Done();
+    error NotSeller();
     error TransferFailed();
 
     constructor(Config memory c) {
@@ -188,8 +189,10 @@ contract OpeningAuction {
         _pay(bid.bidder, refund);
     }
 
-    /// Sends the seller the proceeds, forfeits and unsold tokens, once.
+    /// Sends the seller the proceeds, forfeits and unsold tokens, once. Only the seller may call it, so a seller
+    /// that runs many launches can attribute what arrives by its balance change.
     function withdraw() external {
+        if (msg.sender != config.seller) revert NotSeller();
         if (!settled && !_voided()) revert WrongPhase();
         if (withdrawn) revert Done();
         withdrawn = true;

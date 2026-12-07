@@ -102,9 +102,14 @@ contract OpeningAuctionTest is Test {
         auction.settle(p.a, p.b, p.c, p.result);
     }
 
+    function _withdraw() internal {
+        vm.prank(SELLER);
+        auction.withdraw();
+    }
+
     // claims every bid and the seller's share; every wei and token must be accounted for
     function _claimAll() internal returns (uint256 paid) {
-        auction.withdraw();
+        _withdraw();
         uint256 supply = vm.parseJsonUint(json, ".supply") * LOT;
         uint256 tokens = token.balanceOf(SELLER);
         for (uint256 i = 0; i < auction.bidCount(); i++) {
@@ -136,7 +141,10 @@ contract OpeningAuctionTest is Test {
         assertEq(address(uint160(bidder[1])).balance, (deposit[1] - qty[1] * clearing) * TICK);
         vm.expectRevert(OpeningAuction.Done.selector);
         auction.claim(1);
+        vm.prank(SELLER);
         vm.expectRevert(OpeningAuction.Done.selector);
+        auction.withdraw();
+        vm.expectRevert(OpeningAuction.NotSeller.selector);
         auction.withdraw();
         vm.expectRevert(OpeningAuction.Done.selector);
         _settle(p);
@@ -181,7 +189,7 @@ contract OpeningAuctionTest is Test {
         assertEq(auction.allocation(14), 0);
         auction.claim(1);
         assertEq(address(uint160(bidder[1])).balance, deposit[1] * TICK * (10_000 - FORFEIT_BPS) / 10_000);
-        auction.withdraw();
+        _withdraw();
         for (uint256 i = 0; i < 16; i++) {
             if (i != 1) auction.claim(i);
         }
@@ -257,7 +265,7 @@ contract OpeningAuctionTest is Test {
         for (uint256 i = 0; i < 16; i++) {
             auction.claim(i);
         }
-        auction.withdraw();
+        _withdraw();
         uint256 cost = 16 * minimum * FORFEIT_BPS / 10_000;
         assertEq(spammer.balance, 16 * minimum - cost);
         assertEq(SELLER.balance, cost);
@@ -276,7 +284,7 @@ contract OpeningAuctionTest is Test {
         }
         skip(100);
         _settle(_proof(".sealedProof"));
-        auction.withdraw();
+        _withdraw();
         for (uint256 i = 0; i < 16; i++) {
             auction.claim(i);
         }
