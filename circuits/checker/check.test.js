@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { check } from "./check.js";
-import { card, render, bondLine } from "./card.js";
+import { card, render, bondLine, CLAIMS } from "./card.js";
 import { counterexample } from "./refute.js";
 import { build } from "../rules/rules.js";
 import { PRESETS } from "../rules/presets.js";
@@ -69,4 +69,12 @@ test("every preset: all lines proved, the schema's shape, and the fee it names",
     assert.deepEqual([art.nIn, art.nOut], [18, 4]);
     assert.deepEqual([Math.max(r.maxBuy.bps, r.maxSell.bps), r.freeBuyBucket, art.latch], expected[p.key], p.key);
   }
+});
+
+test("claim sentences are the card's own", () => {
+  const r = check(build().bytes), texts = card(r).map((l) => l.text);
+  for (const [kind, param] of [["AlwaysSell"], ["MaxFee", 300], ["FeeNeverRises"], ["FreeBuy", 33]]) {
+    assert.ok(texts.includes(CLAIMS[kind](param)), kind);
+  }
+  assert.equal(CLAIMS.FreeBuy(63), "Buys are never blocked.");
 });

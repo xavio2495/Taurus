@@ -6,6 +6,13 @@ const share = (bucket) => `${+(100 * 2 ** (bucket - 40)).toPrecision(3)}% of sup
 // Uniswap's owner can add its own fee outside any rule, so no sentence presents the rule's fee as the total
 const feeBound = (bps) => `The rule charges at most ${pct(bps)}, plus up to 0.1% if Uniswap turns on its protocol fee.`;
 const NEVER_RISES = "The rule's fee never rises after your swap.";
+/** The sentence behind each bond kind, given its param. The card, bonds and pages all use these words. */
+export const CLAIMS = {
+  AlwaysSell: () => "You can always sell.",
+  MaxFee: feeBound,
+  FeeNeverRises: () => NEVER_RISES,
+  FreeBuy: (bucket) => (bucket >= 63 ? "Buys are never blocked." : `A buy under ${share(bucket)} in a single swap is never blocked.`),
+};
 export function describe({ state, x }) {
   const f = fields(x);
   const size = f.amount ? `about ${share(f.amount - 1)} or more` : "dust";
@@ -25,7 +32,7 @@ function phases(opens) {
 export function card(r) {
   const lines = [];
   const add = (ok, text, counterexample) => lines.push({ ok, text, counterexample });
-  add(!r.sellBlocked, r.sellBlocked ? "Some sells are blocked." : "You can always sell.",
+  add(!r.sellBlocked, r.sellBlocked ? "Some sells are blocked." : CLAIMS.AlwaysSell(),
     r.sellBlocked && describe(r.sellBlocked));
   const max = Math.max(r.maxBuy?.bps ?? 0, r.maxSell?.bps ?? 0);
   const top = (r.maxSell?.bps ?? 0) >= (r.maxBuy?.bps ?? 0) ? r.maxSell : r.maxBuy;
@@ -36,7 +43,7 @@ export function card(r) {
   add(!r.feeVaries, r.feeVaries ? "The fee depends on trade size or direction." : "The fee is the same for every trade size, buying or selling.",
     r.feeVaries && `${describe({ state: r.feeVaries.state, x: r.feeVaries.x })} vs ${describe({ state: r.feeVaries.state, x: r.feeVaries.y })}`);
   add(r.freeBuyBucket >= 0, r.freeBuyBucket < 0 ? "Even the smallest buy can be blocked."
-    : r.freeBuyBucket >= 63 ? "Buys are never blocked." : `A buy under ${share(r.freeBuyBucket)} in a single swap is never blocked.`);
+    : CLAIMS.FreeBuy(r.freeBuyBucket));
   add(!r.stateReadsTrade, r.stateReadsTrade ? "A trade's size or direction can change the rule's phase directly."
     : "The rule's phase is wired only to age and pool volume.");
   if (r.opens.length) add(phases(r.opens).ok, phases(r.opens).text);
@@ -45,12 +52,6 @@ export function card(r) {
   return lines;
 }
 
-const CLAIMS = {
-  AlwaysSell: () => "You can always sell.",
-  MaxFee: feeBound,
-  FeeNeverRises: () => NEVER_RISES,
-  FreeBuy: (p) => `A buy under ${share(p)} in a single swap is never blocked.`,
-};
 
 // a bond as read from chain; amounts are in the currency's smallest unit
 export function bondLine({ kind, param, amount, currency, end, closed }, now = Date.now() / 1000) {
