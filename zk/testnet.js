@@ -2,13 +2,14 @@
 //   node testnet.js deploy             verifier and hash library (once) and the standalone demo auction
 //   node testnet.js run                bid on the demo auction, the prover settles, claim, withdraw
 //   node testnet.js journey            launch through the factory, sealed bids, settle, seed the pool, claim, sell
+//   node testnet.js stall | finish     the reveal fallback, a day apart: no prover, a stranger settles
 //   node testnet.js sell <token>       only the sale, for a journey that stopped there
 //   node testnet.js sweep              return the bidder keys' leftover funds (done at the end of a run)
 // Keys are read from files and never printed: KEY_FILE (PRIVATE_KEY=…) pays; ~/.cache/taurus-keys/ holds the
 // prover secret and the bidder keys. Run broadcasts under `flock ~/.cache/taurus-keys/keyB.lock`.
 // `deploy` needs `npm run build` with the kept ZKEY and `forge build`.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import {
   createPublicClient, createWalletClient, defineChain, formatEther, getAbiItem, http, parseAbi, parseEther,
@@ -160,9 +161,8 @@ async function claimOnSite(page) {
 }
 
 // settle.js as its own process: the prover when `prover` is true, otherwise a stranger with no secret
-function settle(auction, key, fromBlock, prover) {
-  const env = { ...process.env, RPC, KEY: key, FROM_BLOCK: String(fromBlock), HUB: deployments().RelayHub };
-  if (prover) env.PROVER_SECRET = kept("prover.secret");
+function settle(auction, key) {
+  const env = { ...process.env, RPC, KEY: key, PROVER_SECRET: kept("prover.secret") };
   const out = JSON.parse(execFileSync("node", [new URL("./settle.js", import.meta.url).pathname, auction], { env }).toString());
   link("settle", out.hash);
 }
@@ -171,14 +171,14 @@ const readConfig = (auction) => client.readContract({ address: auction, abi: auc
 const withdrawAbi = parseAbi(["function withdraw()"]);
 
 async function run() {
-  const { OpeningAuction: auction, openingAuctionBlock } = deployments();
+  const { OpeningAuction: auction } = deployments();
   const bidders = bidderKeys();
   await fund(bidders, "0.0018");
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   const pages = await bidOnSite(browser, auction, bidders);
   await pages[0].screenshot({ path: `${shots}testnet-commit.png`, fullPage: true });
   await until((await readConfig(auction)).commitEnd);
-  settle(auction, key, openingAuctionBlock, true);
+  settle(auction, key);
   await claimOnSite(pages[0]);
   await pages[0].screenshot({ path: `${shots}testnet-settled.png`, fullPage: true });
   await browser.close();
@@ -204,53 +204,89 @@ const routerAbi = parseAbi([
 const MAX_SQRT_PRICE = 1461446703485210103287273052203988822378723970342n;
 const LAUNCH_LOT = 1000n * 10n ** 18n;
 
-async function journey() {
-  const d = deployments();
-  const { LaunchFactory: factory } = JSON.parse(readFileSync(new URL("../contracts/deployments/1952-launch.json", import.meta.url)));
-  const bidders = bidderKeys();
-  await fund(bidders, "0.0018");
+const factoryAddress = () => JSON.parse(readFileSync(new URL("../contracts/deployments/1952-launch.json", import.meta.url))).LaunchFactory;
 
-  const now = (await client.getBlock()).timestamp;
-  const commitEnd = now + BigInt(process.env.COMMIT_SECONDS ?? 420);
-  // the proof deadline leaves room to retry the prover; the reveal and settle windows are the auction's minimum
-  const proveEnd = commitEnd + 3600n;
-  const revealEnd = proveEnd + 86400n;
+// a token sold by auction through the factory; the window arguments are seconds after the previous deadline
+async function launch(name, symbol, [prove, reveal, voiding]) {
+  const commitEnd = (await client.getBlock()).timestamp + BigInt(process.env.COMMIT_SECONDS ?? 420);
+  const proveEnd = commitEnd + prove, revealEnd = proveEnd + reveal, voidAt = revealEnd + voiding;
   const launched = await send("launch", deployer, {
-    address: factory, abi: factoryAbi, functionName: "launchWithAuction",
-    args: ["Taurus Sealed", "TSEAL", 10n ** 24n, BigInt(d.honestCircuitId),
-      "0x0000000000000000000000000000000000000000",
-      { lot: LAUNCH_LOT, tick: TICK, supplyLots: SUPPLY, reservePrice: 100n,
-        minDepositTicks: 1000n, forfeitBps: 1000n, commitEnd, proveEnd, revealEnd, voidAt: revealEnd + 86400n }],
+    address: factoryAddress(), abi: factoryAbi, functionName: "launchWithAuction",
+    args: [name, symbol, 10n ** 24n, BigInt(deployments().honestCircuitId), "0x0000000000000000000000000000000000000000",
+      { lot: LAUNCH_LOT, tick: TICK, supplyLots: SUPPLY, reservePrice: 100n, minDepositTicks: 1000n, forfeitBps: 1000n,
+        commitEnd, proveEnd, revealEnd, voidAt }],
   });
   const [{ args: { id, token, auction } }] = parseEventLogs({ abi: factoryAbi, eventName: "Launched", logs: launched.logs });
   console.log("launch id", id, "token", token, "auction", auction);
-  const fromBlock = launched.blockNumber;
+  return { id: String(id), token, auction, commitEnd: String(commitEnd), proveEnd: String(proveEnd), revealEnd: String(revealEnd), voidAt: String(voidAt) };
+}
 
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-  const pages = await bidOnSite(browser, auction, bidders);
-
-  await until(commitEnd);
-  settle(auction, key, fromBlock, true);
-
-  const seeded = await send("seed", deployer, { address: factory, abi: factoryAbi, functionName: "seed", args: [id] });
+// everything after a settlement: open the pool, claim on the site, sell through the hook
+async function openPool(browser, { id, token, auction }) {
+  const seeded = await send("seed", deployer, { address: factoryAddress(), abi: factoryAbi, functionName: "seed", args: [BigInt(id)] });
   const [{ args: opened }] = parseEventLogs({ abi: factoryAbi, eventName: "PoolOpened", logs: seeded.logs });
   const price = await retry(() => client.readContract({ address: auction, abi: auctionAbi, functionName: "clearingPrice", blockNumber: seeded.blockNumber }));
   // the native coin is currency0, so the pool quotes tokens per OKB
   const poolPrice = 1 / (Number(opened.sqrtPriceX96) / 2 ** 96) ** 2;
   console.log("clearing price", Number(price * TICK) / Number(LAUNCH_LOT), "OKB per token; pool opened at", poolPrice);
-
-  await claimOnSite(pages[0]);
-  await pages[0].screenshot({ path: `${shots}journey.png`, fullPage: true });
+  const page = await sitePage(browser, auction, bidderKeys()[0]);
+  await claimOnSite(page);
+  await page.screenshot({ path: `${shots}journey.png`, fullPage: true });
   await browser.close();
-
   await sell(token);
   await sweep();
+}
+
+async function journey() {
+  const bidders = bidderKeys();
+  await fund(bidders, "0.0018");
+  // the proof deadline leaves room to retry the prover; the reveal and settle windows are the auction's minimum
+  const launched = await launch("Taurus Sealed", "TSEAL", [3600n, 86400n, 86400n]);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  await bidOnSite(browser, launched.auction, bidders);
+  await until(BigInt(launched.commitEnd));
+  settle(launched.auction, key);
+  await openPool(browser, launched);
+}
+
+// The fallback takes a day by design. `stall` launches, bids and reveals with no prover running; `finish`,
+// after revealEnd, settles as a stranger from a fresh clone of the public repository, then seeds, claims, sells.
+const STALL = `${KEYS}/stall.json`;
+
+async function stall() {
+  const bidders = bidderKeys();
+  await fund(bidders, "0.0018");
+  const launched = await launch("Taurus Fallback", "TFALL", [600n, 86400n, 3n * 86400n]);
+  writeFileSync(STALL, JSON.stringify(launched, null, 1));
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  const pages = await bidOnSite(browser, launched.auction, bidders);
+  await until(BigInt(launched.proveEnd));
+  for (const [i, page] of pages.entries()) {
+    await page.getByRole("button", { name: `Reveal bid #${i}` }).click({ timeout: 60000 });
+    await page.getByText("Revealed.", { exact: true }).waitFor({ timeout: 120000 });
+  }
+  await browser.close();
+  const iso = (t) => new Date(Number(t) * 1000).toISOString();
+  console.log(`revealed; run "node testnet.js finish" between ${iso(launched.revealEnd)} and ${iso(launched.voidAt)}`);
+}
+
+async function finish() {
+  const launched = JSON.parse(readFileSync(STALL));
+  if ((await client.getBlock()).timestamp < BigInt(launched.revealEnd)) throw new Error("the reveal window is still open");
+  const stranger = kept("stranger.key");
+  await fund([privateKeyToAccount(stranger)], "0.0001");
+  const clone = mkdtempSync(`${process.env.TMPDIR ?? "/var/tmp"}/stranger-`);
+  execFileSync("git", ["clone", "-q", "--depth", "1", "https://github.com/xavio2495/Taurus", clone]);
+  const out = execFileSync(`${clone}/zk/settle-stalled.sh`, [launched.auction], { env: { PATH: process.env.PATH, HOME: process.env.HOME, KEY: stranger }, stdio: ["ignore", "pipe", "inherit"] }).toString();
+  link("settle-by-stranger", JSON.parse(out.trim().split("\n").at(-1)).hash);
+  rmSync(clone, { recursive: true, force: true });
+  await openPool(await chromium.launch({ executablePath: process.env.CHROMIUM }), launched);
 }
 
 // the first winner sells 1,000 of its tokens through the hook
 async function sell(token) {
   const d = deployments();
-  const { LaunchFactory: factory } = JSON.parse(readFileSync(new URL("../contracts/deployments/1952-launch.json", import.meta.url)));
+  const factory = factoryAddress();
   const [seller] = bidderKeys();
   await fund([seller], "0.00005"); // for gas
   const amount = 1000n * 10n ** 18n;
@@ -269,7 +305,7 @@ async function sell(token) {
 
 // return what the throwaway keys still hold, leaving a little for fees the node adds or a stale balance read
 async function sweep() {
-  for (const name of ["bidder0.key", "bidder1.key", "bidder2.key"]) {
+  for (const name of ["bidder0.key", "bidder1.key", "bidder2.key", "stranger.key"]) {
     const b = privateKeyToAccount(kept(name));
     const value = (await client.getBalance({ address: b.address })) - parseEther("0.000002");
     if (value > 0n) await wait(await walletFor(b).sendTransaction({ to: deployer.address, value }));
@@ -277,7 +313,7 @@ async function sweep() {
 }
 
 const before = await client.getBalance({ address: deployer.address });
-await { deploy: deployAll, run, journey, sell: async (t) => { await sell(t); await sweep(); }, sweep }[process.argv[2]](process.argv[3]);
+await { deploy: deployAll, run, journey, stall, finish, sell: async (t) => { await sell(t); await sweep(); }, sweep }[process.argv[2]](process.argv[3]);
 const after = await client.getBalance({ address: deployer.address });
 console.log(`deployer ${deployer.address}: ${formatEther(before)} -> ${formatEther(after)} OKB`);
 process.exit(0);

@@ -119,7 +119,7 @@ for (const b of others) await revealBid(b.clients, auction.address, b.index, b.o
 await warp(86400);
 const outsider = await account();
 console.log(execFileSync("node", [new URL("./settle.js", import.meta.url).pathname, auction.address],
-  { env: { ...process.env, RPC, KEY: outsider.key, FROM_BLOCK: String(fromBlock) } }).toString().trim());
+  { env: { ...process.env, RPC, KEY: outsider.key } }).toString().trim());
 
 // 90 x 100 and 70 x 120 fill 220 of 300 lots; 60 takes the other 80 and sets the price
 await page.getByText("Everyone pays 0.006 tUSDT0 per lot.").waitFor({ timeout: 20000 });

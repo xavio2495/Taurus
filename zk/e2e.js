@@ -31,7 +31,6 @@ async function run(path) {
   };
   const auction = await deploy("OpeningAuction.sol", "OpeningAuction", [config], { PoseidonT5: poseidon.address });
   await send(deployer, token, "mint", [auction.address, BigInt(supply) * LOT]);
-  const fromBlock = await client.getBlockNumber();
 
   const bids = [];
   for (const [i, [price, qty]] of wanted.entries()) {
@@ -58,7 +57,7 @@ async function run(path) {
 
   const outsider = await account();
   const log = execFileSync("node", [new URL("./settle.js", import.meta.url).pathname, auction.address],
-    { env: { ...process.env, RPC, KEY: outsider.key, FROM_BLOCK: String(fromBlock), HUB, PROVER_SECRET } }).toString();
+    { env: { ...process.env, RPC, KEY: outsider.key, HUB, PROVER_SECRET } }).toString();
 
   const included = bids.map((b) => ({ ...b, funded: path === "sealed" || b.i !== 1 }));
   const want = referenceClearing({ bids: included, reserve, supply });

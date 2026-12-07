@@ -253,7 +253,7 @@ export function Auction() {
               {bid && <p className="text-sm">Bid #{bid.index}, deposit {money(BigInt(bid.depositTicks))}{bid.revealed && ", revealed"}</p>}
               {receipts[o.salt] && (
                 <p className="mt-1 text-sm">
-                  Sealed receipt: {receipts[o.salt].lots} lots at {money(BigInt(receipts[o.salt].price))} each, settled in{" "}
+                  Receipt from the prover (a notification, not a secret): {receipts[o.salt].lots} lots at {money(BigInt(receipts[o.salt].price))} each, settled in{" "}
                   <a className="underline break-all" href={`${EXPLORER_TX}${receipts[o.salt].settledIn}`} target="_blank" rel="noopener noreferrer">
                     {receipts[o.salt].settledIn.slice(0, 10)}…
                   </a>

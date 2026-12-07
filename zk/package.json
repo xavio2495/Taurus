@@ -5,6 +5,7 @@
     "build": "node --max-old-space-size=2048 build.js",
     "fixtures": "node --max-old-space-size=2048 fixtures.js",
     "e2e": "node e2e.js",
+    "prover": "node prover.js",
     "verify": "node --max-old-space-size=2048 verify-build.js",
     "test": "node --test --max-old-space-size=2048 auction.test.js seal.test.js"
   },

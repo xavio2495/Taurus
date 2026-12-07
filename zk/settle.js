@@ -1,9 +1,10 @@
 // Settle an auction from chain data: node settle.js <auction>
 // Before proveEnd this is the prover: it opens the sealed openings sent through the hub (needs PROVER_SECRET and
 // HUB). After revealEnd the openings come from the Revealed events, so anyone can run it.
-// Env: RPC, KEY, FROM_BLOCK, HUB, PROVER_SECRET.
+// Env: KEY (pays the gas), RPC (default: X Layer testnet), HUB (default: the testnet hub), PROVER_SECRET.
 // Proving needs only `npm ci`: the testnet proving key and witness generator are downloaded from
 // https://github.com/xavio2495/Taurus/releases/tag/auction-keys-1952-v2 and checked against pinned hashes.   node settle.js --pubkey prints the key to pin in an auction.
+import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, http, parseAbi, defineChain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { commitment } from "./auction.js";
@@ -24,13 +25,14 @@ const abi = parseAbi([
   "error Done()",
 ]);
 
-const { RPC, KEY, FROM_BLOCK, HUB, PROVER_SECRET } = process.env;
+const testnet = JSON.parse(readFileSync(new URL("../contracts/deployments/1952.json", import.meta.url)));
+const { RPC = "https://testrpc.xlayer.tech", KEY, HUB = testnet.RelayHub, PROVER_SECRET } = process.env;
 const [address] = process.argv.slice(2);
 if (address === "--pubkey") {
   console.log(proverPublicKey(PROVER_SECRET));
   process.exit(0);
 }
-if (!RPC || !KEY || !address) throw new Error("usage: RPC=.. KEY=.. [FROM_BLOCK=..] node settle.js <auction>");
+if (!KEY || !address) throw new Error("usage: KEY=.. node settle.js <auction>");
 
 const probe = createPublicClient({ transport: http(RPC) });
 const chain = defineChain({ id: await probe.getChainId(), name: "chain", nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
@@ -42,20 +44,51 @@ const count = Number(await read("bidCount"));
 const onChain = await Promise.all(Array.from({ length: count }, (_, i) => read("bids", [BigInt(i)])));
 const now = (await client.getBlock()).timestamp;
 
-// public RPCs cap the block range of a log query
-async function events(query) {
-  const head = await client.getBlockNumber();
+// the first block at or after a time, by bisection
+async function blockAt(time) {
+  let low = 0n, high = await client.getBlockNumber();
+  while (low < high) {
+    const mid = (low + high) / 2n;
+    if ((await client.getBlock({ blockNumber: mid })).timestamp < time) low = mid + 1n;
+    else high = mid;
+  }
+  return low;
+}
+
+// The hub's inbox records the block of every message, so only the bidders' blocks are read: strangers cannot
+// make this scan longer by writing to the inbox.
+async function sealedMessages() {
+  const to = endpointId(chain.id, address);
+  const bidders = new Set(onChain.map(([bidder]) => bidder.toLowerCase()));
+  const total = await client.readContract({ address: HUB, abi: relayAbi, functionName: "inboxCount", args: [to] });
+  const blocks = new Set();
+  for (let start = 0n; start < total; start += 200n)
+    for (const entry of await client.readContract({ address: HUB, abi: relayAbi, functionName: "inboxPage", args: [to, start, 200n] }))
+      if (bidders.has(entry.from.toLowerCase())) blocks.add(BigInt(entry.blockNumber));
   const logs = [];
-  for (let from = BigInt(FROM_BLOCK ?? head - 99n); from <= head; from += 100n)
-    logs.push(...(await client.getContractEvents({ ...query, fromBlock: from, toBlock: from + 99n < head ? from + 99n : head })));
+  for (const block of blocks)
+    logs.push(...(await client.getContractEvents({ address: HUB, abi: relayAbi, eventName: "Sent", args: { to }, fromBlock: block, toBlock: block })));
   return logs;
+}
+
+// reveals are only possible between proveEnd and revealEnd; public RPCs cap a log query at 100 blocks
+async function revealedEvents(wanted) {
+  const found = new Map();
+  const last = await blockAt(config.revealEnd);
+  for (let from = await blockAt(config.proveEnd); from <= last && found.size < wanted; from += 1000n) {
+    const ranges = Array.from({ length: 10 }, (_, i) => from + BigInt(i) * 100n).filter((f) => f <= last);
+    const logs = await Promise.all(ranges.map((f) =>
+      client.getContractEvents({ address, abi, eventName: "Revealed", fromBlock: f, toBlock: f + 99n < last ? f + 99n : last })));
+    for (const log of logs.flat()) found.set(Number(log.args.index), log.args);
+  }
+  return found;
 }
 
 let openings;
 if (now >= config.commitEnd && now < config.proveEnd) {
   if (!HUB || !PROVER_SECRET) throw new Error("the sealed path needs HUB and PROVER_SECRET");
   if (proverPublicKey(PROVER_SECRET) !== config.proverKey) throw new Error("PROVER_SECRET does not match the auction's prover key");
-  const sent = await events({ address: HUB, abi: relayAbi, eventName: "Sent", args: { to: endpointId(chain.id, address) } });
+  const sent = await sealedMessages();
   openings = onChain.map(([bidder, , , , c], i) => {
     // anyone can write to the inbox: only a message that opens and matches the commitment counts
     const route = routeFor(chain.id, HUB, address, bidder, c);
@@ -67,11 +100,10 @@ if (now >= config.commitEnd && now < config.proveEnd) {
     throw new Error(`no opening for bid ${i} (${bidder}); wait for the reveal fallback`);
   });
 } else if (now >= config.revealEnd && now < config.voidAt) {
-  const revealed = new Map();
-  for (const log of await events({ address, abi, eventName: "Revealed" })) revealed.set(Number(log.args.index), log.args);
+  const revealed = await revealedEvents(onChain.filter(([, , isRevealed]) => isRevealed).length);
   openings = onChain.map(([, , isRevealed], i) => {
     if (!isRevealed) return { excluded: true };
-    if (!revealed.has(i)) throw new Error(`bid ${i} is revealed before FROM_BLOCK; lower it`);
+    if (!revealed.has(i)) throw new Error(`the RPC did not return the reveal of bid ${i}; try again or another RPC`);
     return revealed.get(i);
   });
 } else throw new Error("nothing to settle in this phase");
