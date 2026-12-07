@@ -58,9 +58,11 @@ export async function fetchMarket(rpc, { factory, stateView }, launchId) {
   const [, , volume, , openedAt, , tokenIs0] = words(pool); // circuitId, supply, volume, launcher, openedAt, state, tokenIs0
 
   const sinceOpen = openedAt > now - DAY;
-  const since = sinceOpen ? openedAt : now - DAY;
-  // blocks are found by timestamp, so no block time is assumed
-  const then = await firstBlock(block, async (n) => BigInt((await one(rpc, "eth_getBlockByNumber", [hex(n), false])).timestamp) >= since);
+  // Blocks are found by what they hold or by timestamp, so no block time is assumed. For a young pool it has to
+  // be by content: several blocks can share the opening second, some from before the pool existed.
+  const then = await firstBlock(block, sinceOpen
+    ? async (n) => BigInt("0x0" + (await one(rpc, ...call(stateView, "0xc815641c" + l.poolId, hex(n)))).slice(2, 66)) !== 0n
+    : async (n) => BigInt((await one(rpc, "eth_getBlockByNumber", [hex(n), false])).timestamp) >= now - DAY);
   const [oldSlot, oldPool] = await batch(rpc, reads(hex(then)));
 
   const unit = 10 ** (18 - (native ? 18 : Number(words(decimals)[0])));
@@ -73,7 +75,7 @@ export async function fetchMarket(rpc, { factory, stateView }, launchId) {
   const volume24hTokens = Number(volume - (sinceOpen ? 0n : words(oldPool)[2])) / 1e18;
   return {
     open: true, token: l.token, quote: l.quote, price, marketCap: price * (Number(words(supply)[0]) / 1e18),
-    change24h: price / priceOf(oldSlot) - 1, volume24hTokens, volume24h: volume24hTokens * price,
+    change24h: words(oldSlot)[0] === 0n ? null : price / priceOf(oldSlot) - 1, volume24hTokens, volume24h: volume24hTokens * price,
     sinceOpen, openedAt: Number(openedAt), block: Number(block),
   };
 }

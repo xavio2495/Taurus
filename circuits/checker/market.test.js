@@ -21,11 +21,15 @@ test("price, change, volume and holders follow real trades on a fork", { skip: !
     }
     const deps = { factory: launch.LaunchFactory, stateView: infra.StateView, poolManager: infra.PoolManager };
     const id = cast("call", deps.factory, "count()(uint256)");
+    // several blocks in the second the pool opens: its timestamp alone does not say which block opened it
+    cast("rpc", "anvil_setBlockTimestampInterval", "0");
+    cast("rpc", "anvil_mine", "3");
     send(deps.factory, "launch(string,string,uint256,uint256,address,int24)", "M", "M", "1000000000000000000000000000",
       String(infra.rulePresets[2].circuitId), "0x" + "0".repeat(40), "138180");
     const fresh = await fetchMarket(RPC, deps, id);
     assert.equal(fresh.open, true);
     assert.equal(fresh.sinceOpen, true);
+    cast("rpc", "anvil_removeBlockTimestampInterval");
     assert.ok(Math.abs(fresh.change24h) < 1e-9 && fresh.volume24hTokens === 0);
     assert.ok(Math.abs(fresh.price / 1.0001 ** -138180 - 1) < 1e-6, String(fresh.price));
     assert.ok(Math.abs(fresh.marketCap / (fresh.price * 1e9) - 1) < 1e-9);
