@@ -233,13 +233,13 @@ export function Auction() {
           if (deposit > MAX_DEPOSIT_TICKS) throw new Error(`The largest deposit is ${money(BigInt(MAX_DEPOSIT_TICKS))}.`);
           const opening = newOpening(c.account, price, lots);
           await commitBid(c, address, opening, BigInt(deposit) * config.tick, localStorage, key);
-          const unsent = "Come back if no result appears: you would have to reveal, or lose part of your deposit. Download the backup below.";
+          const unsent = "If no result appears, you have to reveal here or lose part of your deposit, so download the backup below.";
           try {
             await deliverToProver(c, HUB, address, CHAIN_ID, opening);
           } catch (e) {
             return `Bid committed, but sending it to the prover failed: ${(e as Error).message.split("\n")[0]}. ${unsent}`;
           }
-          return `Bid committed and sealed to the prover at ${perToken(BigInt(price))}. ${unsent}`;
+          return `Bid committed and sealed to the prover at ${perToken(BigInt(price))}. The prover settles within about 5 minutes after bidding closes. ${unsent}`;
         })}>
           <Label htmlFor="price">Highest price per {sale.symbol}, in {quote.symbol}</Label>
           <Input id="price" name="price" inputMode="decimal" required aria-describedby="price-help" />
