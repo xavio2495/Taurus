@@ -13,6 +13,7 @@ test("honest rule: every line proved", () => {
   assert.deepEqual(r.states, [0, 1, 3, 7]);
   assert.equal(r.cases, 4 * 2 ** 18);
   assert.equal(r.maxSell.bps, 300);
+  assert.ok(card(r).some((l) => l.text === "The rule charges at most 3%, plus up to 0.1% if Uniswap turns on its protocol fee."));
   assert.equal(r.freeBuyBucket, 33);
 });
 
@@ -54,6 +55,6 @@ test("counterexamples for bonded claims: none on the honest rule, the trap input
 
 test("a bond reads as the card sentence it backs, and who gets what", () => {
   const bond = { kind: "FeeNeverRises", param: 0, amount: 10n, currency: "0x" + "0".repeat(40), end: 100, closed: false };
-  assert.equal(bondLine(bond, 50), '10 wei bonded on "The fee never rises after your swap.", until 1970-01-01T00:01:40.000Z, a refuter receives half; half is burned.');
+  assert.equal(bondLine(bond, 50), "10 wei bonded on \"The rule's fee never rises after your swap.\", until 1970-01-01T00:01:40.000Z, a refuter receives half; half is burned.");
   assert.match(bondLine({ ...bond, closed: true }), /taken or returned/);
 });

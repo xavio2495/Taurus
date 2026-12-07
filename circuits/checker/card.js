@@ -3,6 +3,9 @@ import { fields } from "../rules/schema.js";
 
 const pct = (bps) => `${bps / 100}%`;
 const share = (bucket) => `${+(100 * 2 ** (bucket - 40)).toPrecision(3)}% of supply`;
+// Uniswap's owner can add its own fee outside any rule, so no sentence presents the rule's fee as the total
+const feeBound = (bps) => `The rule charges at most ${pct(bps)}, plus up to 0.1% if Uniswap turns on its protocol fee.`;
+const NEVER_RISES = "The rule's fee never rises after your swap.";
 export function describe({ state, x }) {
   const f = fields(x);
   const size = f.amount ? `about ${share(f.amount - 1)} or more` : "dust";
@@ -16,9 +19,9 @@ export function card(r) {
     r.sellBlocked && describe(r.sellBlocked));
   const max = Math.max(r.maxBuy?.bps ?? 0, r.maxSell?.bps ?? 0);
   const top = (r.maxSell?.bps ?? 0) >= (r.maxBuy?.bps ?? 0) ? r.maxSell : r.maxBuy;
-  add(max <= 1000, max <= 1000 ? `No allowed swap pays a fee above ${pct(max)}.` : `Some swaps pay a ${pct(max)} fee.`,
+  add(max <= 1000, max <= 1000 ? feeBound(max) : `Some swaps pay a ${pct(max)} fee.`,
     max > 1000 ? describe(top) : null);
-  add(!r.feeRises, r.feeRises ? "The fee can rise after you trade." : "The fee never rises after your swap.",
+  add(!r.feeRises, r.feeRises ? "The fee can rise after you trade." : NEVER_RISES,
     r.feeRises && `after a ${describe(r.feeRises)} at ${pct(r.feeRises.bps)}, a ${describe(r.feeRises.later)} pays ${pct(r.feeRises.later.bps)}`);
   add(!r.feeVaries, r.feeVaries ? "The fee depends on trade size or direction." : "The fee is the same for every trade size, buying or selling.",
     r.feeVaries && `${describe({ state: r.feeVaries.state, x: r.feeVaries.x })} vs ${describe({ state: r.feeVaries.state, x: r.feeVaries.y })}`);
@@ -31,8 +34,8 @@ export function card(r) {
 
 const CLAIMS = {
   AlwaysSell: () => "You can always sell.",
-  MaxFee: (p) => `No allowed swap pays a fee above ${pct(p)}.`,
-  FeeNeverRises: () => "The fee never rises after your swap.",
+  MaxFee: feeBound,
+  FeeNeverRises: () => NEVER_RISES,
   FreeBuy: (p) => `Any buy under ${share(p)} is always allowed.`,
 };
 
