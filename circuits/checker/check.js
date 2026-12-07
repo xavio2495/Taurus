@@ -44,26 +44,31 @@ export function check(bytes) {
   if (els.length - nLatch < N_OUT || els.slice(-N_OUT).some((e) => e.op !== 0)) throw new Error("outputs must be gates");
   if (nLatch > MAX_LATCH) throw new Error(`more than ${MAX_LATCH} latches: too many states to check`);
 
-  const tables = new Map(), queue = [0];
+  const tables = new Map(), queue = [0], reach = {}; // reach[state] = the swap that first leads there
   while (queue.length) {
     const s = queue.pop();
     if (tables.has(s)) continue;
     const t = table(els, s, nLatch);
     tables.set(s, t);
-    for (let x = 0; x < N; x++) if (t[x] & 8 && !tables.has(t[x] >> 4)) queue.push(t[x] >> 4); // denied swaps revert
+    for (let x = 0; x < N; x++) { // denied swaps revert, so they lead nowhere
+      const next = t[x] >> 4;
+      if (!(t[x] & 8) || tables.has(next) || next in reach) continue;
+      reach[next] = { from: s, x };
+      queue.push(next);
+    }
   }
   const states = [...tables.keys()].sort((a, b) => a - b);
 
   const bps = (v) => FEE_BPS[v & 7];
   const worst = new Map(); // highest fee any allowed swap can be charged from a state
-  let sellBlocked = null, maxBuy = null, maxSell = null, feeVaries = null, minDeniedBuy = 64;
+  let sellBlocked = null, maxBuy = null, maxSell = null, feeVaries = null, deniedBuy = null; // the smallest buy ever denied
   for (const s of states) {
     const t = tables.get(s), seen = new Map(); // (age, volume) -> first allowed input
     for (let x = 0; x < N; x++) {
       const f = fields(x);
       if (!(t[x] & 8)) {
         if (f.isSell) sellBlocked ??= { state: s, x };
-        else minDeniedBuy = Math.min(minDeniedBuy, f.amount);
+        else if (!deniedBuy || f.amount < fields(deniedBuy.x).amount) deniedBuy = { state: s, x };
         continue;
       }
       const hit = { state: s, x, bps: bps(t[x]) };
@@ -86,8 +91,8 @@ export function check(bytes) {
   }
   return {
     cases: states.length * N, states, latches: nLatch, nand: els.length - nLatch,
-    sellBlocked, maxBuy, maxSell, feeRises, feeVaries,
-    freeBuyBucket: minDeniedBuy - 1, // every buy in this bucket or below is allowed in every state
+    reach, sellBlocked, deniedBuy, maxBuy, maxSell, feeRises, feeVaries,
+    freeBuyBucket: deniedBuy ? fields(deniedBuy.x).amount - 1 : 63, // every buy in this bucket or below is allowed in every state
     stateReadsTrade: (stateCone(els) & 0x7f) !== 0,
   };
 }

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { check } from "./check.js";
 import { card, render } from "./card.js";
+import { counterexample } from "./refute.js";
 import { build } from "../rules/rules.js";
 import { fields } from "../rules/schema.js";
 import { C } from "../lib/index.js";
@@ -37,4 +38,16 @@ test("malformed or oversized netlists are refused", () => {
 
 test("a violated fee bound reads as a warning", () => {
   assert.ok(card(check(build(true).bytes)).some((l) => !l.ok && l.text === "Some swaps pay a 90% fee."));
+});
+
+test("counterexamples for bonded claims: none on the honest rule, the trap input on the trap", () => {
+  const honest = check(build().bytes), trapped = check(build(true).bytes);
+  for (const [kind, param] of [["AlwaysSell"], ["MaxFee", 300], ["FeeNeverRises"], ["FreeBuy", 33]]) {
+    assert.equal(counterexample(honest, kind, param), null, kind);
+  }
+  assert.deepEqual(counterexample(trapped, "FeeNeverRises"), { path: [], state: 0, x: 0, y: 0x53f });
+  assert.equal(counterexample(trapped, "MaxFee", 300).x, 0x53f);
+  // a claim broken only after the first phase comes with the swaps that get there
+  const later = counterexample(honest, "FreeBuy", 34);
+  assert.deepEqual([later.state, later.path.length], [0, 0]);
 });
