@@ -1,0 +1,172 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import type { Address } from "viem";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { fetchMarket } from "../../circuits/checker/market.js";
+import { listAuctions, type AuctionSummary } from "./auction/data";
+import { warningsOf } from "./badge";
+import { RPC, client, factoryAbi, tokenAbi } from "./chain";
+import { ADDRESSES, LAUNCH } from "./deployments";
+import { amount, percent, short, span } from "./format";
+import { readMetadata } from "./metadata";
+import { Stamp } from "./stamp";
+import { TokenImage } from "./token-image";
+
+const factory = LAUNCH.LaunchFactory as Address;
+type Market =
+  | { open: false }
+  | { open: true; quote: string; price: number; marketCap: number; change24h: number; volume24h: number; sinceOpen: boolean; openedAt: number };
+type Row = {
+  id: number; name: string; symbol: string; launcher: Address; auction: boolean;
+  image?: string; market?: Market | null; warnings?: number | null;
+};
+
+async function list(): Promise<Row[]> {
+  const read = { address: factory, abi: factoryAbi };
+  const count = Number(await client.readContract({ ...read, functionName: "count" }));
+  return Promise.all(
+    // newest first
+    Array.from({ length: count }, (_, i) => count - 1 - i).map(async (id) => {
+      const l = await client.readContract({ ...read, functionName: "getLaunch", args: [BigInt(id)] });
+      const [name, symbol] = await Promise.all([
+        client.readContract({ address: l.token, abi: tokenAbi, functionName: "name" }),
+        client.readContract({ address: l.token, abi: tokenAbi, functionName: "symbol" }),
+      ]);
+      return { id, name, symbol, launcher: l.launcher, auction: BigInt(l.auction) !== BigInt(0) };
+    }),
+  );
+}
+
+// market figures cost several reads, so they are kept for a minute
+async function market(id: number): Promise<Market> {
+  const key = `taurus:market:${factory}:${id}`;
+  const saved = JSON.parse(localStorage.getItem(key) ?? "null") as { market: Market; at: number } | null;
+  if (saved && Date.now() - saved.at < 60_000) return saved.market;
+  const fresh = (await fetchMarket(RPC, { factory, stateView: ADDRESSES.StateView }, id)) as Market;
+  localStorage.setItem(key, JSON.stringify({ market: fresh, at: Date.now() }));
+  return fresh;
+}
+
+// a few at a time: the public node refuses bursts
+async function each<T>(items: T[], run: (item: T) => Promise<void>, workers = 3) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: workers }, async () => {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) await run(item).catch(() => {});
+  }));
+}
+
+export function Feed() {
+  const [rows, setRows] = useState<Row[] | "error">();
+  const [auctions, setAuctions] = useState<AuctionSummary[] | "error">();
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    const patch = (id: number, more: Partial<Row>) => {
+      if (alive) setRows((all) => (Array.isArray(all) ? all.map((r) => (r.id === id ? { ...r, ...more } : r)) : all));
+    };
+    list().then(
+      (found) => {
+        if (!alive) return;
+        setRows(found);
+        setNow(Date.now() / 1000);
+        each(found, async (r) => patch(r.id, { image: (await readMetadata(r.id))?.image }));
+        each(found, async (r) => patch(r.id, { warnings: await warningsOf(r.id) }), 1);
+        each(found, async (r) => patch(r.id, { market: await market(r.id).catch(() => null) }));
+      },
+      () => setRows("error"),
+    );
+    listAuctions(client as Parameters<typeof listAuctions>[0], factory).then(
+      (a) => alive && setAuctions(a),
+      () => alive && setAuctions("error"),
+    );
+    const timer = setInterval(() => setNow(Date.now() / 1000), 15_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const live = new Map(Array.isArray(auctions) ? auctions.filter((a) => a.phase === "commit" && a.commitEnd > now).map((a) => [a.launchId, a]) : []);
+  const volume = (r: Row) => (r.market?.open ? r.market.volume24h : -1);
+
+  const tiles = (shown: Row[], empty: string) =>
+    !shown.length ? (
+      <p className="py-8 text-muted-foreground">{empty}</p>
+    ) : (
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {shown.map((r) => {
+          const auction = live.get(r.id);
+          const m = r.market;
+          return (
+            <li key={r.id}>
+              <Link href={`/launch?id=${r.id}`} className="block h-full border bg-card p-3 hover:border-foreground">
+                <div className="flex gap-3">
+                  <TokenImage src={r.image} symbol={r.symbol} />
+                  <div className="min-w-0">
+                    <h2 className="truncate text-base font-semibold">{r.name}</h2>
+                    <p className="text-sm text-muted-foreground">{r.symbol}</p>
+                    <p className="text-sm text-muted-foreground">by {short(r.launcher)}</p>
+                  </div>
+                </div>
+                <dl className="mt-3 flex items-end justify-between gap-2 text-sm tabular-nums">
+                  <div>
+                    <dt className="text-muted-foreground">Market cap</dt>
+                    <dd className="text-base font-semibold">
+                      {m === undefined ? <Skeleton className="h-5 w-20" /> : m === null ? "—" : m.open ? `${amount(m.marketCap)}${BigInt(m.quote) === BigInt(0) ? " OKB" : ""}` : "Not trading yet"}
+                    </dd>
+                  </div>
+                  {m?.open && (
+                    <div className="text-right">
+                      <dt className="text-muted-foreground">{m.sinceOpen ? "Since open" : "24h"}</dt>
+                      <dd className={m.change24h > 5e-5 ? "text-proved" : m.change24h < -5e-5 ? "text-warn" : ""}>{percent(m.change24h)}</dd>
+                    </div>
+                  )}
+                  {m?.open && (
+                    <div className="text-right">
+                      <dt className="text-muted-foreground">Age</dt>
+                      <dd>{span(now - m.openedAt)}</dd>
+                    </div>
+                  )}
+                </dl>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Stamp warnings={r.warnings} />
+                  {auction && <Badge>Auction live, ends in {span(auction.commitEnd - now)}</Badge>}
+                </div>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    );
+
+  if (rows === "error") return <p className="py-8">Could not read the tokens from testnet. Reload to try again.</p>;
+  if (!rows) return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-44" />)}</div>;
+
+  return (
+    <Tabs defaultValue="new">
+      <TabsList>
+        <TabsTrigger value="new">New</TabsTrigger>
+        <TabsTrigger value="trending">Trending</TabsTrigger>
+        <TabsTrigger value="auctions">Auctions</TabsTrigger>
+      </TabsList>
+      <TabsContent value="new">{tiles(rows, "No tokens yet. Create the first one.")}</TabsContent>
+      <TabsContent value="trending">
+        {tiles([...rows].filter((r) => volume(r) > 0).sort((a, b) => volume(b) - volume(a)), "Nothing has traded in the last 24 hours.")}
+      </TabsContent>
+      <TabsContent value="auctions">
+        <p className="mb-3 text-sm text-muted-foreground">The prover settles an auction within about 5 minutes of bidding closing.</p>
+        {auctions === "error"
+          ? <p className="py-8">Could not read the auctions.</p>
+          : tiles(
+              rows.filter((r) => r.auction).sort((a, b) => Number(live.has(b.id)) - Number(live.has(a.id))),
+              "No auctions yet.",
+            )}
+      </TabsContent>
+    </Tabs>
+  );
+}

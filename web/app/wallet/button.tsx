@@ -52,7 +52,9 @@ export function WalletButton() {
           )
         }
       >
-        Connect<span className="max-sm:sr-only"> wallet</span>
+        <span>
+          Connect<span className="max-sm:sr-only"> wallet</span>
+        </span>
       </Button>
     );
 
