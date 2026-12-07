@@ -3,12 +3,11 @@
   "version": "0.1.0",
   "description": "Check a Taurus token launch's trading rule on every input before buying; CLI and MCP server",
   "license": "MIT",
-  "private": true,
   "type": "module",
   "engines": { "node": ">=20" },
   "bin": { "taurus-check": "agent/check-launch.js", "taurus-check-mcp": "agent/mcp.js" },
   "exports": { ".": "./agent/check-launch.js", "./checker/*": "./checker/*" },
-  "files": ["agent/*.js", "agent/deployment.json", "checker/*.js", "rules/schema.js", "lib/index.js", "!**/*.test.js", "!checker/cli.js"],
+  "files": ["SKILL.md", "agent/*.js", "agent/deployment.json", "checker/*.js", "rules/schema.js", "lib/index.js", "!**/*.test.js", "!checker/cli.js"],
   "scripts": {
     "test": "node --test --max-old-space-size=2048",
     "prepack": "cp ../contracts/deployments/1952-launch.json agent/deployment.json",
