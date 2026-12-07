@@ -5,15 +5,15 @@ import {
   createPublicClient, createWalletClient, custom, defineChain, formatUnits, http, isAddress, parseUnits,
   type Address, type EIP1193Provider,
 } from "viem";
-import { CHAIN_ID } from "../deployments";
+import { ADDRESSES, CHAIN_ID } from "../deployments";
 import {
   MAX_DEPOSIT_TICKS, MAX_PRICE_TICKS, MAX_QTY_LOTS, NATIVE, claimBid, commitBid, commitmentOf, deliverToProver, erc20Abi,
   loadOpenings, newOpening, phaseOf, readAuction, revealBid, saveOpening, storageKey, type AuctionState, type Opening,
 } from "./bidder";
 
 const RPC = process.env.NEXT_PUBLIC_RPC ?? (CHAIN_ID === 196 ? "https://rpc.xlayer.tech" : "https://testrpc.xlayer.tech");
-// the message hub openings are sealed through; without it bidders have to reveal in the fallback window
-const HUB = process.env.NEXT_PUBLIC_HUB as Address | undefined;
+// the message hub openings are sealed through
+const HUB = (process.env.NEXT_PUBLIC_HUB ?? ADDRESSES.RelayHub) as Address;
 const chain = defineChain({
   id: CHAIN_ID,
   name: "Testnet",
@@ -172,7 +172,6 @@ export function Auction() {
           const opening = newOpening(c.account, ticks("price"), Number(f.get("quantity")));
           await commitBid(c, address, opening, BigInt(deposit) * config.tick, localStorage, key);
           const unsent = "Come back in the reveal window if no result appears, or you lose part of your deposit. Keep the backup below.";
-          if (!HUB) return `Bid committed, but there is no message hub here to seal it to the prover. ${unsent}`;
           try {
             await deliverToProver(c, HUB, address, CHAIN_ID, opening);
           } catch (e) {
