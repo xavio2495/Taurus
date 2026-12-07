@@ -11,8 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { client } from "../chain";
 import { connect } from "../launch/wallet";
-import { lotsFor, pricePerToken, ticksFor, tokensOf, type Units } from "./data.ts";
-import { ADDRESSES, CHAIN_ID } from "../deployments";
+import { isTaurusAuction, lotsFor, pricePerToken, ticksFor, tokensOf, type Units } from "./data.ts";
+import { ADDRESSES, CHAIN_ID, LAUNCH } from "../deployments";
 import {
   MAX_DEPOSIT_TICKS, MAX_PRICE_TICKS, MAX_QTY_LOTS, NATIVE, auctionAbi, claimBid, claimRefund, findReceipt, commitBid, commitmentOf, deliverToProver, erc20Abi,
   loadOpenings, newOpening, phaseOf, readAuction, revealBid, saveOpening, storageKey, type AuctionState, type Opening,
@@ -62,7 +62,10 @@ function Countdown({ to, skew, label }: { to: bigint; skew: number; label: strin
 /** The auction panel. A page that knows its auction passes it (with key={auction}); otherwise ?a= or the demo. */
 export function Auction({ auction }: { auction?: Address }) {
   const [chosenAddress, setAddress] = useState<Address>();
-  const address = auction ?? chosenAddress;
+  const candidate = auction ?? chosenAddress;
+  // nothing is read from, shown for or sent to an address until it is known to be ours
+  const [verdict, setVerdict] = useState<{ of: Address; ours: boolean }>();
+  const address = verdict?.ours && verdict.of === candidate ? candidate : undefined;
   const [state, setState] = useState<AuctionState>();
   const [tokenUnit, setUnit] = useState<Unit>();
   const [account, setAccount] = useState<Address>();
@@ -72,6 +75,14 @@ export function Auction({ auction }: { auction?: Address }) {
   const [owed, setOwed] = useState(BigInt(0));
   const [receipts, setReceipts] = useState<Record<string, Receipt>>({});
   const [skew, setSkew] = useState(0);
+
+  useEffect(() => {
+    if (!candidate) return;
+    isTaurusAuction(client, candidate, LAUNCH.LaunchFactory as Address, ADDRESSES.OpeningAuction as Address).then(
+      (ours) => setVerdict({ of: candidate, ours }),
+      (e) => setError(`Could not check this address: ${(e as Error).message.split("\n")[0]}. Reload to try again.`),
+    );
+  }, [candidate]);
 
   const refresh = useCallback(async () => {
     if (!address) return;
@@ -154,6 +165,12 @@ export function Auction({ auction }: { auction?: Address }) {
     await refresh();
   }
 
+  if (candidate && !address)
+    return (
+      <p className="mt-8" role="status">
+        {verdict?.of === candidate ? "This address is not a Taurus auction." : error || "Checking the auction…"}
+      </p>
+    );
   if (!address)
     return (
       <form className="mt-8" action={(f) => {

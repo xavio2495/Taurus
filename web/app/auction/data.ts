@@ -32,6 +32,19 @@ const tokenAbi = parseAbi([
   "function decimals() view returns (uint8)",
 ]);
 
+/**
+ * Only the demo auction and the factory's own auctions count: any contract can answer getConfig, and a page on
+ * this domain must not offer to send one a deposit.
+ */
+export async function isTaurusAuction(client: PublicClient, address: Address, factory: Address, demo?: Address) {
+  const wanted = address.toLowerCase();
+  if (demo && demo.toLowerCase() === wanted) return true;
+  const count = Number(await client.readContract({ address: factory, abi: factoryAbi, functionName: "count" }));
+  const launches = await Promise.all(Array.from({ length: count }, (_, i) =>
+    client.readContract({ address: factory, abi: factoryAbi, functionName: "getLaunch", args: [BigInt(i)] })));
+  return launches.some((l) => l.auction !== NATIVE && l.auction.toLowerCase() === wanted);
+}
+
 export type AuctionSummary = {
   launchId: number;
   auction: Address;

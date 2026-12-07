@@ -6,10 +6,11 @@ import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
-import { createPublicClient, createWalletClient, http, parseAbi, parseEther, toFunctionSelector } from "viem";
+import { createPublicClient, createWalletClient, http, parseAbi, parseEther, parseEventLogs, toFunctionSelector } from "viem";
+import { homedir } from "node:os";
 import { chromium } from "playwright-core";
-import { RPC, HUB, client, account, deployer, deploy, send, read } from "./chain.js";
-import { openOpening, proverPublicKey } from "../web/app/auction/seal.ts";
+import { RPC, HUB, artifact, client, account, deployer, deploy, send, read } from "./chain.js";
+import { openOpening } from "../web/app/auction/seal.ts";
 import { commitBid, commitmentOf, newOpening, relayAbi, revealBid, routeFor } from "../web/app/auction/bidder.ts";
 
 const { CHROMIUM, SHOTS = new URL("./out/shots", import.meta.url).pathname } = process.env;
@@ -24,26 +25,39 @@ const server = createServer((req, res) => {
   res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
 }).listen(0);
 
-const PROVER_SECRET = `0x${"42".repeat(32)}`;
-const verifier = await deploy("ClearingVerifier.sol", "ClearingVerifier");
-const poseidon = await deploy("PoseidonT5.sol", "PoseidonT5");
-const LOT = 10n ** 18n, supply = 300n;
-const token = await deploy("LaunchToken.sol", "LaunchToken", ["Sale", "SALE", supply * LOT, deployer.address]);
+const secretFile = `${homedir()}/.cache/taurus-keys/prover.secret`;
+const record = (name) => JSON.parse(readFileSync(new URL(`../contracts/deployments/${name}.json`, import.meta.url)));
+const { LaunchFactory } = record("1952-launch");
 // the testnet stablecoin (6 decimals, anyone can mint it): a price step of 0.0001
 const usd = {
-  address: JSON.parse(readFileSync(new URL("../contracts/deployments/1952.json", import.meta.url))).TestUSDT0,
+  address: record("1952").TestUSDT0,
   abi: parseAbi(["function mint(address, uint256)", "function balanceOf(address) view returns (uint256)"]),
 };
-const TICK = 100n;
+const LOT = 10n ** 18n, TICK = 100n, supply = 300n;
+const factory = {
+  address: LaunchFactory,
+  abi: parseAbi([
+    "struct P { uint256 lot; uint256 tick; uint256 supplyLots; uint256 reservePrice; uint256 minDepositTicks; uint256 forfeitBps; uint256 commitEnd; uint256 proveEnd; uint256 revealEnd; uint256 voidAt; }",
+    "function launchWithAuction(string, string, uint256, uint256, address, P) returns (uint256, address, address)",
+    "event Launched(uint256 indexed id, address indexed token, address indexed launcher, address auction, uint256 circuitId, bytes32 netlistHash)",
+  ]),
+};
 const now = (await client.getBlock()).timestamp;
-const auction = await deploy("OpeningAuction.sol", "OpeningAuction", [{
-  token: token.address, currency: usd.address, seller: deployer.address,
-  verifier: verifier.address, proverKey: proverPublicKey(PROVER_SECRET), lot: LOT, tick: TICK, supplyLots: supply,
-  reservePrice: 10n, minDepositTicks: 100n, forfeitBps: 1000n,
-  commitEnd: now + 3600n, proveEnd: now + 7200n, revealEnd: now + 93600n, voidAt: now + 180000n,
+const window = { commitEnd: now + 3600n, proveEnd: now + 7200n, revealEnd: now + 93600n, voidAt: now + 180000n };
+const terms = { lot: LOT, tick: TICK, supplyLots: supply, reservePrice: 10n, minDepositTicks: 100n, forfeitBps: 1000n, ...window };
+const launched = await send(deployer, factory, "launchWithAuction",
+  ["Sale", "SALE", 1000n * LOT, BigInt(record("1952").honestCircuitId), usd.address, terms]);
+const [{ args }] = parseEventLogs({ abi: factory.abi, eventName: "Launched", logs: launched.logs });
+const auction = { address: args.auction, abi: artifact("OpeningAuction.sol", "OpeningAuction").abi };
+const token = { address: args.token, abi: parseAbi(["function balanceOf(address) view returns (uint256)"]) };
+const fromBlock = launched.blockNumber;
+// the same kind of contract, deployed by a stranger: the page must not touch it
+const poseidon = await deploy("PoseidonT5.sol", "PoseidonT5");
+const verifier = await deploy("ClearingVerifier.sol", "ClearingVerifier");
+const fake = await deploy("OpeningAuction.sol", "OpeningAuction", [{
+  token: token.address, currency: usd.address, seller: deployer.address, verifier: verifier.address,
+  proverKey: `0x${"11".repeat(32)}`, ...terms,
 }], { PoseidonT5: poseidon.address });
-await send(deployer, token, "transfer", [auction.address, supply * LOT]);
-const fromBlock = await client.getBlockNumber();
 
 // three bidders using the bidder module directly
 const publicClient = createPublicClient({ chain: client.chain, transport: http(RPC) });
@@ -71,6 +85,7 @@ page.on("pageerror", (e) => problems.push(e.message));
 await page.addInitScript(([rpc, me]) => {
   window.ethereum = {
     request: async ({ method, params }) => {
+      if (method === "eth_requestAccounts" || method === "eth_sendTransaction") window.walletAsked = (window.walletAsked ?? 0) + 1;
       if (method === "eth_requestAccounts" || method === "eth_accounts") return [me];
       const r = await (await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: params ?? [] }) })).json();
       if (r.error) throw Object.assign(new Error(r.error.message), r.error);
@@ -93,7 +108,12 @@ await page.route(`${RPC}/**`, async (route) => {
   const failed = { jsonrpc: "2.0", id: hit.id, error: { code: 3, message: "execution reverted" } };
   return route.fulfill({ json: Array.isArray(answer) ? answer.map((a) => (a.id === hit.id ? failed : a)) : failed });
 });
-await page.goto(`http://127.0.0.1:${server.address().port}/auction?a=${auction.address}`);
+const site_ = `http://127.0.0.1:${server.address().port}`;
+await page.goto(`${site_}/auction?a=${fake.address}`);
+await page.getByText("This address is not a Taurus auction.").waitFor();
+assert.equal(await page.getByRole("button", { name: "Commit bid" }).count(), 0, "no bid form for a stranger's contract");
+assert.equal(await page.evaluate(() => window.walletAsked ?? 0), 0, "no wallet call for a stranger's contract");
+await page.goto(`${site_}/auction?a=${auction.address}`);
 
 await page.getByRole("heading", { name: "Bidding is open" }).waitFor();
 await page.getByLabel(/Highest price/).fill("0.007"); // 70 ticks; a lot is one token
@@ -105,12 +125,14 @@ await page.getByText("Bid #3").waitFor();
 assert.equal(lag, 0, "the page retried past the lagging node");
 await page.screenshot({ path: `${SHOTS}/commit.png`, fullPage: true });
 assert.equal(await read(auction, "bidCount"), 4n);
-// what the browser sent opens with the prover's key, and nothing on chain shows the price
-const [sent] = await client.getContractEvents({ address: HUB, abi: relayAbi, eventName: "Sent", fromBlock });
-const route = routeFor(client.chain.id, HUB, auction.address, sent.args.from, BigInt(sent.args.ref));
-const opened = openOpening(PROVER_SECRET, route, sent.args.payload);
-assert.deepEqual([opened.price, opened.qty], [70, 120]);
-
+// what the browser sent opens with the prover's key, where this machine holds it
+if (existsSync(secretFile)) {
+  const [sent] = (await client.getContractEvents({ address: HUB, abi: relayAbi, eventName: "Sent", fromBlock }))
+    .filter((e) => e.args.from.toLowerCase() === me.toLowerCase());
+  const route = routeFor(client.chain.id, HUB, auction.address, sent.args.from, BigInt(sent.args.ref));
+  const opened = openOpening(readFileSync(secretFile, "utf8").trim(), route, sent.args.payload);
+  assert.deepEqual([opened.price, opened.qty], [70, 120]);
+}
 // the backup alone brings the bid back after the browser's storage is lost
 const href = await page.getByRole("link", { name: "Download backup" }).getAttribute("href");
 const backup = decodeURIComponent(href.slice(href.indexOf(",") + 1));

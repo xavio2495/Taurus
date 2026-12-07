@@ -9,7 +9,7 @@ export const RPC = process.env.RPC ?? "http://127.0.0.1:8545";
 export const client = createTestClient({ chain: { ...foundry, id: Number(process.env.CHAIN_ID ?? foundry.id) }, mode: "anvil", transport: http(RPC) })
   .extend(publicActions).extend(walletActions);
 
-const artifact = (file, name) => JSON.parse(readFileSync(new URL(`../contracts/out/${file}/${name}.json`, import.meta.url)));
+export const artifact = (file, name) => JSON.parse(readFileSync(new URL(`../contracts/out/${file}/${name}.json`, import.meta.url)));
 export async function account() {
   const key = generatePrivateKey();
   const a = privateKeyToAccount(key);
