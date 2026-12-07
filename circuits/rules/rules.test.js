@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { decode, beatSliced } from "../lib/index.js";
 import { encode, shareBucket, ageBucket, N_IN, N_OUT } from "./schema.js";
 import { build, reference } from "./rules.js";
-import { certificate, path as certificatePath } from "./gen-lean.js";
+import { certificate, flatCertificate, path as certificatePath, flatPath } from "./gen-lean.js";
 import { fixtures, path as fixturesPath } from "./gen-fixtures.js";
 
 test("encoder bucket edges and shared vectors", () => {
@@ -42,6 +42,7 @@ for (const trap of [false, true]) {
 
 test("the Lean certificate is generated from the current netlist bytes", () => {
   assert.equal(readFileSync(certificatePath, "utf8"), certificate());
+  assert.equal(readFileSync(flatPath, "utf8"), flatCertificate());
 });
 
 test("the Solidity fixtures match the current netlists", () => {

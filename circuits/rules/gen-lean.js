@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { decode } from "../lib/index.js";
 import { build } from "./rules.js";
+import { PRESETS } from "./presets.js";
 import { N_IN, N_OUT, FEE_BPS } from "./schema.js";
 
 export function certificate() {
@@ -125,5 +126,44 @@ end Rules.FeeNeverRises
 `;
 }
 
+// the flat presets read no input at all, so one equation over 18 Boolean variables says everything
+export function flatCertificate() {
+  const vars = Array.from({ length: N_IN }, (_, i) => `x${i}`), X = `[${vars.join(", ")}]`;
+  const one = (key, name) => {
+    const art = PRESETS.find((p) => p.key === key).build();
+    const sha = createHash("sha256").update(art.bytes).digest("hex");
+    const tier = FEE_BPS.indexOf(key === "flat1" ? 100 : 0);
+    const out = [true, tier & 1, (tier >> 1) & 1, (tier >> 2) & 1].map((b) => String(Boolean(b))).join(", ");
+    return `namespace ${name}
+/-- ${art.nand} NAND, no LATCH, ${art.bytes.length} bytes, netlist sha256 ${sha} -/
+def bytes : List Nat := [${[...art.bytes].join(",")}]
+def els : List Elem := (decode bytes).getD []
+theorem wf : wellFormed ${N_IN} ${N_OUT} els = true := by decide +kernel
+
+/-- every swap is allowed at ${FEE_BPS[tier]} basis points and there is no state, so a sell is never denied and the fee
+    can never rise -/
+theorem every_swap (${vars.join(" ")} : Bool) :
+    beat boolDom els ${N_OUT} [] ${X} = ([], [${out}]) := by
+  rfl
+#print axioms every_swap
+end ${name}
+`;
+  };
+  return `import Tap02
+
+/-! Generated. The two flat presets, schema 1. -/
+namespace Rules
+open Tap02
+
+${one("flat1", "FlatOnePercent")}
+${one("free", "NoFee")}
+end Rules
+`;
+}
+
 export const path = new URL("../../lean/Rules/FeeNeverRises.lean", import.meta.url);
-if (process.argv[1]?.endsWith("gen-lean.js")) writeFileSync(path, certificate());
+export const flatPath = new URL("../../lean/Rules/Flat.lean", import.meta.url);
+if (process.argv[1]?.endsWith("gen-lean.js")) {
+  writeFileSync(path, certificate());
+  writeFileSync(flatPath, flatCertificate());
+}
