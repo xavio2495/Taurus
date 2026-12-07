@@ -27,7 +27,7 @@ export async function start(me) {
   setTimeout(() => { console.error("e2e timed out"); process.exit(1); }, 240_000).unref();
   mkdirSync(SHOTS, { recursive: true });
   const site = new URL("./out", import.meta.url).pathname;
-  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
   const server = createServer((req, res) => {
     let file = join(site, new URL(req.url, "http://x").pathname);
     if (existsSync(`${file}.html`)) file = `${file}.html`;

@@ -37,6 +37,14 @@ try {
 
   // the header's wallet button shows the account and its balance once connected, and opens the faucet link
   await page.goto(url);
+  // light unless chosen otherwise, whatever the system says, and the choice survives a reload
+  await page.emulateMedia({ colorScheme: "dark" });
+  const dark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
+  assert.equal(await dark(), false, "light by default");
+  await page.getByRole("button", { name: "Switch between light and dark" }).click();
+  await page.reload();
+  assert.equal(await dark(), true, "the choice is kept");
+  await page.getByRole("button", { name: "Switch between light and dark" }).click();
   const wallet = page.getByRole("button", { name: /0x0000…a11e/i });
   await appears(wallet);
   await wallet.click();

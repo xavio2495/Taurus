@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { ThemeToggle } from "./theme";
 import { WalletButton } from "./wallet/button";
 
-/** A NAND gate with horns: the rule circuit is the bull. */
-export function Mark({ size = 28 }: { size?: number }) {
+// the wordmark where there is room, the bull alone where there is not; never both
+function Logo() {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor">
-      <path d="M3 3c0 6 3 9 8 9M29 3c0 6-3 9-8 9" strokeWidth="3" strokeLinecap="round" />
-      <path d="M9 10h14v7a7 7 0 0 1-14 0z" fill="currentColor" stroke="none" />
-      <circle cx="16" cy="27.5" r="2.75" strokeWidth="2" />
-    </svg>
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a static SVG */}
+      <img src="/brand/taurus-text-logo.svg" alt="Taurus" className="h-5 w-auto max-sm:hidden dark:invert" />
+      {/* eslint-disable-next-line @next/next/no-img-element -- a static SVG */}
+      <img src="/brand/taurus-icon.svg" alt="Taurus" className="size-8 sm:hidden dark:invert" />
+    </>
   );
 }
 
@@ -18,8 +20,8 @@ export function Header() {
   return (
     <header className="border-b">
       <nav aria-label="Main" className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 text-lg font-bold">
-          <Mark /> Taurus
+        <Link href="/" className="flex items-center">
+          <Logo />
         </Link>
         <Badge variant="outline">Testnet</Badge>
         <span className="grow" />
@@ -29,6 +31,7 @@ export function Header() {
           </span>
         </Link>
         <WalletButton />
+        <ThemeToggle />
       </nav>
     </header>
   );

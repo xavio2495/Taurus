@@ -21,6 +21,8 @@ export const metadata: Metadata = { title: "Under the hood · Taurus (Testnet)" 
 export default function About() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a static SVG */}
+      <img src="/brand/taurus-icon.svg" alt="Taurus" className="size-16 dark:invert" />
       <h1 className="mt-6 text-3xl font-semibold">Under the hood</h1>
       <p className="mt-2">
         A sealed one-price opening auction, then Uniswap v4 trading under rules your browser checks on every input.

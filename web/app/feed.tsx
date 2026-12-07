@@ -77,7 +77,8 @@ export function Feed() {
         setNow(Date.now() / 1000);
         each(found, async (r) => patch(r.id, { image: (await readMetadata(r.id))?.image }));
         each(found, async (r) => patch(r.id, { warnings: await warningsOf(r.id) }), 1);
-        each(found, async (r) => patch(r.id, { market: await market(r.id).catch(() => null) }));
+        // once more after a pause: the public node refuses bursts
+        each(found, async (r) => patch(r.id, { market: await market(r.id).catch(() => new Promise<Market>((done, fail) => setTimeout(() => market(r.id).then(done, fail), 4000))).catch(() => null) }));
       },
       () => setRows("error"),
     );
