@@ -9,10 +9,10 @@
     "test": "node --test --max-old-space-size=2048 auction.test.js seal.test.js"
   },
   "dependencies": {
-    "circomlib": "^2.0.5",
+    "circomlib": "2.0.5",
     "poseidon-lite": "^0.3.0",
-    "snarkjs": "^0.7.6",
-    "solc": "^0.8.26",
+    "snarkjs": "0.7.6",
+    "solc": "0.8.26",
     "viem": "^2.58.10"
   },
   "devDependencies": {
