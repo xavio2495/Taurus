@@ -1,0 +1,12 @@
+#!include:.gitignore
+.git
+.env
+.env*
+claude-docs/
+**/node_modules/
+contracts/lib/
+lean/
+web/.next/
+web/out/
+zk/out/
+*.md
