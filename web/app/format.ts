@@ -28,3 +28,6 @@ export function span(seconds: number) {
 }
 
 export const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+
+/** A card's preview of a longer text: its first sentence, or all of it when it has no sentence end. */
+export const firstSentence = (text = "") => /^[\s\S]*?(?:[.!?](?=\s|$)|[。！？])/.exec(text.trim())?.[0] ?? text.trim();

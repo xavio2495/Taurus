@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { amount, short, span } from "./format";
+import { amount, firstSentence, short, span } from "./format";
 import { useCoins, type Row } from "./rows";
 import { Mark } from "./stamp";
 import { TokenImage } from "./token-image";
@@ -31,7 +31,7 @@ function Featured({ rows, now }: { rows: Row[]; now: number }) {
             <TokenImage src={r.image} token={r.token} symbol={r.symbol} className="aspect-[4/3] w-full border-0 text-2xl" pixels={400} first={i < 2} />
             <div className="space-y-1 p-3">
               <h3 className="truncate text-sm font-semibold"><bdi>{r.name}</bdi></h3>
-              <p className="line-clamp-2 h-8 text-xs text-muted-foreground"><bdi>{r.description}</bdi></p>
+              <p className="line-clamp-2 h-8 text-xs text-muted-foreground"><bdi>{firstSentence(r.description)}</bdi></p>
               <p className="flex justify-between gap-2 text-xs text-muted-foreground">
                 <span className="truncate">by {short(r.launcher)}</span>
                 <span className="shrink-0">{r.auctionLive ? `auction, ${span(r.auctionLive.commitEnd - now)} left` : r.now ? `${span(now - r.now.openedAt)} old` : ""}</span>

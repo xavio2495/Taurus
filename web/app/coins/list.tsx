@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ChangePill, CopyAddress, Empty, Segmented, Stat } from "@/components/blocks";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { amount, span } from "../format";
+import { amount, firstSentence, span } from "../format";
 import { useCoins, type Row } from "../rows";
 import { Mark } from "../stamp";
 import { looksLikeCurrency } from "../text";
@@ -42,7 +42,7 @@ function Card({ r, now, canChange }: { r: Row; now: number; canChange: boolean |
         <Stat label="24h volume" value={r.counted ? amount(r.volume) : "—"} />
         <Stat label="24h trades" value={r.counted ? r.trades : "—"} />
       </dl>
-      <p className="line-clamp-2 h-8 text-xs text-muted-foreground"><bdi>{r.description}</bdi></p>
+      <p className="line-clamp-2 h-8 text-xs text-muted-foreground"><bdi>{firstSentence(r.description)}</bdi></p>
       <div className="relative z-10 flex flex-wrap items-center gap-2">
         <span className={chip}>
           {r.auctionLive ? `Auction, ${span(r.auctionLive.commitEnd - now)} left` : r.last ? `Last trade ${span(now - r.last)} ago` : "No trades in 24h"}
