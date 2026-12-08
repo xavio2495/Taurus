@@ -94,10 +94,8 @@ try {
   await page.getByRole("button", { name: "Get quote" }).click();
   await page.getByRole("button", { name: "Confirm buy" }).click({ timeout: 60_000 });
   await appears(page.getByRole("status").filter({ hasText: /^Done:/ }), 90_000);
-  await page.goto(`${url}/token?id=${count}`); // the small chart there
-  const line = page.locator("path[data-level]");
-  await line.waitFor({ state: "attached", timeout: 90_000 }); // a level line has no height, so is never "visible"
-  assert.match(await line.getAttribute("d"), /^M0 (99\.999\d*|100(\.000\d*)?)H600$/, "level, full width, in the middle");
+  await page.goto(`${url}/token?id=${count}`); // the same chart there
+  await appears(page.getByRole("img", { name: /^Price from .* OKB per token$/ }), 90_000);
   await page.screenshot({ path: `${SHOTS}/token.png`, fullPage: true });
 
   // home lists it with its actions; an amount given in the address is only typed in, never quoted or signed

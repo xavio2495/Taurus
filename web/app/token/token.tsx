@@ -17,7 +17,6 @@ import { ADDRESSES, EXPLORER, LAUNCH } from "../deployments";
 import { amount, percent, short, span } from "../format";
 import { current, useLaunches, type Launch, type Now } from "../launches";
 import { Bonds } from "../launch/bonds";
-import { Chart } from "../launch/chart";
 import { scan, type History } from "../launch/history";
 import { within } from "../launch/wallet";
 import { readMetadata, type Metadata } from "../metadata";
@@ -26,6 +25,8 @@ import { fill, timeOf, totals } from "../stats";
 import { useTape } from "../tape";
 import { looksLikeCurrency } from "../text";
 import { TokenImage } from "../token-image";
+import { AreaChart } from "../trade/area-chart";
+import { bars } from "../trade/series";
 import { Hint, Ring } from "../ui";
 
 const factory = LAUNCH.LaunchFactory as `0x${string}`;
@@ -109,7 +110,11 @@ function Overview({ launch }: { launch: Launch }) {
   const good = typeof rule === "object";
   const lines = good ? card(rule.r) : [];
   const proved = lines.filter((l) => l.ok).length;
-  const points = useMemo(() => (clock && past ? past.trades.map((t) => ({ time: timeOf(t.block, clock), price: t.price })) : []), [clock, past]);
+  // the same five-minute candles the trade page draws
+  const series = useMemo(
+    () => (clock && past ? bars(past.trades.map((trade) => ({ time: timeOf(trade.block, clock), price: trade.price, quote: trade.quote })), 300, clock.headTime) : []),
+    [clock, past],
+  );
   const labels: Record<string, string> = {
     [ADDRESSES.PoolManager.toLowerCase()]: "Liquidity pool", [factory.toLowerCase()]: "Launch factory", [launch.auction.toLowerCase()]: "Auction",
   };
@@ -200,8 +205,12 @@ function Overview({ launch }: { launch: Launch }) {
           </section>
 
           {open && (
-            <Link href={trade} aria-label="Price chart, open the trade page" className="block rounded-xl border bg-card p-4 [&_figure]:border-0 [&_figure]:p-0 [&_svg[role=img]]:h-48">
-              <Chart points={points} now={clock?.headTime ?? 0} seconds={300} scale={1} unit={`${launch.quoteSymbol} per token`} />
+            <Link href={trade} aria-label="Price chart, open the trade page" className="flex h-80 flex-col rounded-xl border bg-card p-4">
+              {series.length ? (
+                <AreaChart bars={series} unit={`${launch.quoteSymbol} per token`} />
+              ) : (
+                <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground">{past ? "No trades yet." : "Reading the trades…"}</p>
+              )}
             </Link>
           )}
           {good && <Bonds launchId={BigInt(launch.id)} circuitId={BigInt(rule.circuit)} r={rule.r} />}
