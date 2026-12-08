@@ -147,3 +147,8 @@
 
 a.underline { color: var(--primary); }
 [data-slot="tabs-trigger"][data-active], button[aria-pressed="true"] { color: var(--primary); }
+
+/* Full width everywhere, with one side padding: 16 px on a phone, 24 on a desktop, 32 from 1920. */
+.gutter { width: 100%; padding-inline: 1rem; }
+@media (min-width: 48rem) { .gutter { padding-inline: 1.5rem; } }
+@media (min-width: 120rem) { .gutter { padding-inline: 2rem; } }

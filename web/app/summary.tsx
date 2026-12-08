@@ -43,7 +43,7 @@ export function Summary({ rows, hours, now }: { rows: Row[]; hours: number[] | n
   const area = hours && top > 0 ? `M0 40 ${hours.map((v, i) => `L${(i / 23) * 100} ${40 - (v / top) * 36}`).join(" ")} L100 40Z` : "";
   return (
     <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Card title="Hot, 24h OKB"><Rows rows={hot} value={(r) => amount(r.volume)} empty="No trades yet." /></Card>
+      <Card title="Hot, 24h OKB"><Rows rows={hot} value={(r) => amount(r.volume)} empty={hours ? "No trades in 24h" : "Reading the day's trades…"} /></Card>
       <Card title="New"><Rows rows={fresh} value={(r) => (r.hasAuction ? "auction" : "pool")} empty="Nothing yet." /></Card>
       <Card title="Live auctions"><Rows rows={live} value={(r) => `${span(r.auctionLive!.commitEnd - now)} left`} empty="None open." /></Card>
       <Card title="24h volume">

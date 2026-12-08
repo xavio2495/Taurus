@@ -19,7 +19,8 @@ export const metadata: Metadata = { title: "About · Taurus (Testnet)" };
 
 export default function About() {
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4">
+    <main className="gutter py-4">
+      <div className="max-w-3xl space-y-4">
       <div className="flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- a static SVG */}
         <img src="/brand/taurus-icon.svg" alt="Taurus" className="size-12 dark:invert" />
@@ -107,6 +108,7 @@ export default function About() {
           ))}
         </dl>
       </details>
+      </div>
     </main>
   );
 }

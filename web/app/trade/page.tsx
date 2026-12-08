@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Trade · Taurus (Testnet)" };
 
 export default function Page() {
   return (
-    <main className="mx-auto w-full max-w-[96rem] px-4 py-3">
+    <main className="gutter py-3">
       <Terminal />
     </main>
   );

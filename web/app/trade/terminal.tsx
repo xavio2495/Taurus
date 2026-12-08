@@ -183,7 +183,7 @@ function Market({ launch }: { launch: Launch }) {
       </header>
 
       <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_15rem_20rem]">
-        <section aria-label="Chart" className="min-w-0 border p-2 max-lg:order-2 [&_figure]:border-0 [&_figure]:p-0 lg:[&_svg[role=img]]:h-[30rem]">
+        <section aria-label="Chart" className="min-w-0 border p-2 max-lg:order-2 [&_figure]:border-0 [&_figure]:p-0 lg:[&_svg[role=img]]:h-[max(30rem,calc(100vh-30rem))]">
           {open ? (
             <>
               <div role="group" aria-label="Candle length" className="mb-1 flex">

@@ -152,6 +152,7 @@ function Overview({ launch }: { launch: Launch }) {
         <p className="max-w-2xl break-words whitespace-pre-line" title="Written by the creator, not checked">{meta.description}</p>
       )}
 
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <section aria-label="Audit" aria-live="polite" className="border">
         <div className="flex flex-wrap items-center gap-3 border-b p-4">
           <Ring value={proved} max={lines.length} tone={proved === lines.length ? "text-proved" : "text-warn"} label={good ? `${proved} of ${lines.length} lines proved` : "Not checked yet"} size={48} />
@@ -248,6 +249,7 @@ function Overview({ launch }: { launch: Launch }) {
             )}
           </section>
         </div>
+      </div>
       </div>
     </div>
   );

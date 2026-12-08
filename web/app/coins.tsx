@@ -195,11 +195,12 @@ export function Coins() {
       {tab === "auctions" && <p className="mb-3 text-sm text-muted-foreground">The prover settles an auction within about 5 minutes of bidding closing.</p>}
 
       {!launches ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="aspect-[3/4]" />)}</div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="aspect-[3/4]" />)}</div>
       ) : !shown.length ? (
         <p className="py-8 text-muted-foreground">{empty[tab] ?? "No tokens yet. Create the first one."}</p>
       ) : view === "grid" ? (
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        // a full page of tiles stretches to the edges; a handful keeps its size instead of turning into posters
+        <ul className={`grid grid-cols-2 gap-3 ${shown.length >= 6 ? "sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))]" : "sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]"}`}>
           {shown.map((r, i) => (
             <li key={r.id}>
               <Link href={`/trade?id=${r.id}`} className="block h-full border bg-card hover:border-foreground">
@@ -235,16 +236,16 @@ export function Coins() {
         <Table className="tabular-nums">
           <TableHeader>
             <TableRow>
-              <TableHead>Coin</TableHead>
-              <TableHead>Last 24h</TableHead>
+              <TableHead className="w-[28%]">Coin</TableHead>
+              <TableHead className="w-[14%]">Last 24h</TableHead>
               <TableHead>24h range</TableHead>
               <TableHead className="text-right">Market cap</TableHead>
               <TableHead className="text-right">Change</TableHead>
               <TableHead className="text-right">Age</TableHead>
               <TableHead className="text-right">24h volume</TableHead>
               <TableHead className="text-right">24h trades</TableHead>
-              <TableHead>Rule check</TableHead>
-              <TableHead><span className="sr-only">Actions</span></TableHead>
+              <TableHead className="w-[14%]">Rule check</TableHead>
+              <TableHead className="w-px"><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -257,7 +258,7 @@ export function Coins() {
                     <bdi className="text-muted-foreground">{r.symbol}</bdi>
                   </Link>
                 </TableCell>
-                <TableCell><Spark prices={r.fills.map((f) => f.price)} className="block h-6 w-24" /></TableCell>
+                <TableCell><Spark prices={r.fills.map((f) => f.price)} className="block h-6 w-full max-w-64 min-w-24" /></TableCell>
                 <TableCell><Range prices={r.fills.map((f) => f.price)} price={r.now?.price} /></TableCell>
                 <TableCell className="text-right">{cap(r)}</TableCell>
                 <TableCell className="text-right">{r.now ? moved(r) : "—"}</TableCell>

@@ -5,7 +5,7 @@ import { Hint } from "./ui";
 
 export default function Home() {
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-4">
+    <main className="gutter py-4">
       <h1 className="mb-3 flex flex-wrap items-center gap-2 text-lg font-bold">
         Check the rule before you buy
         <Hint label="What the mark on each token means">
