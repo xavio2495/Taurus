@@ -46,6 +46,10 @@ async function tradeRun(page, open) {
   // a named demo token under the standard rule (Aurora Drift unless TOKEN says otherwise)
   await open(Number(process.env.TOKEN ?? 12));
   assert.equal(await page.getByText(/\d+ warnings? to read/).count(), 0, "this rule shows no warning");
+  await page.getByRole("button", { name: "Connect wallet" }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: /OKX Wallet/ }).click();
+  await page.getByRole("button", { name: new RegExp(account.address.slice(-4), "i") }).first().waitFor();
+  console.log("connected through the picker");
   const trade = async (side, amount) => {
     await page.getByRole("radio", { name: side }).check();
     // a number is typed; "50%" takes that share of the holding with the panel's own button
@@ -160,11 +164,25 @@ try {
   const problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
   await page.exposeFunction("walletRequest", request);
+  // the key's wallet announces itself the way an extension does (EIP-6963, under OKX's name) and, like one,
+  // shows no account until asked once
   await page.addInitScript(() => {
-    window.ethereum = { request: (args) => window.walletRequest(args), on() {}, removeListener() {} };
+    const provider = {
+      request: async (args) => {
+        if (args.method === "eth_requestAccounts") sessionStorage.setItem("allowed", "1");
+        if (args.method === "eth_accounts" && !sessionStorage.getItem("allowed")) return [];
+        return window.walletRequest(args);
+      },
+      on() {},
+      removeListener() {},
+    };
+    const detail = { info: { rdns: "com.okex.wallet", name: "OKX Wallet", uuid: "test" }, provider };
+    const say = () => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail }));
+    window.addEventListener("eip6963:requestProvider", say);
+    say();
   });
 
-  // the two example launches: #0 follows the honest rule, #1 the trap
+  // #1 follows the trap rule
   const open = async (id) => {
     await page.goto(`${SITE}/trade?id=${id}`);
     await page.getByRole("form", { name: "Order" }).waitFor({ timeout: 90_000 });
