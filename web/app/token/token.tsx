@@ -14,7 +14,7 @@ import { contractsCanChange } from "../badge";
 import { CHECK_RPCS, RPC, client } from "../chain";
 import { checkRule } from "../check";
 import { ADDRESSES, EXPLORER, LAUNCH } from "../deployments";
-import { amount, percent, short, span } from "../format";
+import { amount, percent, phaseText, short, span } from "../format";
 import { current, useLaunches, type Launch, type Now } from "../launches";
 import { Bonds } from "../launch/bonds";
 import { scan, type History } from "../launch/history";
@@ -241,7 +241,7 @@ function Overview({ launch }: { launch: Launch }) {
               <Stat label="24h volume" hint="Traded in this pool over the last day" value={day === null ? "—" : `${amount(day)} ${launch.quoteSymbol}`} />
               <Stat label="Supply" hint="All the tokens there are" value={now ? amount(now.supply) : "—"} />
               <Stat label="Liquidity" hint="What it takes to move the price up 5%" value={now ? `${amount(now.depth)} ${launch.quoteSymbol}` : "—"} />
-              <Stat label="Rule phase" hint="Where the rule stands now" value={now && good && rule.r.states.includes(now.state) ? `${rule.r.states.indexOf(now.state) + 1} of ${rule.r.states.length}` : "—"} />
+              <Stat label="Rule phase" hint="Where the rule stands now" value={now && good ? phaseText(now.state, rule.r.states) : "—"} />
             </dl>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <a className={buttonVariants({ variant: "secondary", size: "lg" })} href={EXPLORER + launch.token} target="_blank" rel="noopener noreferrer">Explorer</a>

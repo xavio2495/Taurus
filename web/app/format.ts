@@ -31,3 +31,6 @@ export const short = (address: string) => `${address.slice(0, 6)}…${address.sl
 
 /** A card's preview of a longer text: its first sentence, or all of it when it has no sentence end. */
 export const firstSentence = (text = "") => /^[\s\S]*?(?:[.!?](?=\s|$)|[。！？])/.exec(text.trim())?.[0] ?? text.trim();
+
+/** Where a pool's rule stands, counted among the states the check found reachable: "1 of 4" at the start. */
+export const phaseText = (state: number, states: number[]) => (states.includes(state) ? `${states.indexOf(state) + 1} of ${states.length}` : "—");

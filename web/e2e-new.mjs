@@ -82,8 +82,16 @@ try {
   await appears(page.getByText(/Also verified on chain: \d+ free calls/), 90_000);
   await appears(page.getByText(/(\d+)\/\1 lines proved/));
   await appears(page.getByRole("region", { name: "Rule check" }).getByText("3%", { exact: true }));
+  // the same phase, worded the same, on both pages
+  const phase = async (label) => {
+    const value = page.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd[1]");
+    await appears(value.filter({ hasText: / of / }), 90_000);
+    return value.first().innerText();
+  };
+  const onToken = await phase(/^Rule phase/);
   // under the chart, the connected wallet sees its own trade
   await page.goto(`${url}/trade?id=${count}`);
+  assert.equal(await phase(/^Phase/), onToken);
   await page.getByRole("tab", { name: "Yours" }).click({ timeout: 90_000 });
   await appears(page.getByRole("tabpanel", { name: "Yours" }).locator("a", { hasText: "Buy at" }), 90_000);
   await page.screenshot({ path: `${SHOTS}/overview.png`, fullPage: true });

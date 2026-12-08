@@ -11,5 +11,11 @@ test("candles carry the price through quiet stretches and add up the volume", ()
   ]);
   assert.deepEqual(bars([], 100, 450), []);
   // only the last two, opening where the dropped ones closed
-  assert.deepEqual(bars(trades, 100, 450, 2).map((b) => [b.at, b.open]), [[300, 14], [400, 14]]);
+  assert.deepEqual(bars([...trades, { time: 420, price: 13, quote: 1 }], 100, 450, 2).map((b) => [b.at, b.open]), [[300, 14], [400, 14]]);
+});
+
+test("a quiet window shows the last trades instead of a level line", () => {
+  const quiet = bars(trades, 100, 100_000);
+  assert.deepEqual(quiet.map((b) => [b.open, b.close, b.volume, b.byTrade]), [[10, 10, 1, true], [10, 14, 2, true], [14, 12, 3, true]]);
+  assert.equal(bars(trades.slice(0, 1), 100, 100_000)[0].byTrade, undefined);
 });

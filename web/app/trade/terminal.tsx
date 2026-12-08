@@ -14,7 +14,7 @@ import { contractsCanChange } from "../badge";
 import { CHECK_RPCS, RPC, client } from "../chain";
 import { checkRule } from "../check";
 import { ADDRESSES, LAUNCH } from "../deployments";
-import { amount, percent, span } from "../format";
+import { amount, percent, span, phaseText } from "../format";
 import { current, useLaunches, type Launch, type Now } from "../launches";
 import { scan, type History } from "../launch/history";
 import { within } from "../launch/wallet";
@@ -207,7 +207,7 @@ function Market({ launch }: { launch: Launch }) {
     ["24h volume", scanned ? `${amount(totals(fills).volume)} ${unit}` : "—", "What changed hands in this pool in the last day."],
     ["Supply", now ? amount(now.supply) : waiting, "Fixed at creation: the token has no way to mint more."],
     ["Buy depth +5%", deep === undefined ? waiting : `${amount(deep)} ${unit}`, "About what a buy can spend before the price rises 5%, at the liquidity active now."],
-    ["Phase", !open ? "Auction" : now ? `${[1, 2, 4].filter((bit) => now.state & bit).length} of 3` : "…", "How far the rule has moved on in this pool. A phase never goes back."],
+    ["Phase", !open ? "Auction" : now && rule && rule !== "error" ? phaseText(now.state, rule.states) : "…", "How far the rule has moved on in this pool. A phase never goes back."],
     ["Age", now ? span(time - now.openedAt) : open ? "…" : "Not open", "Since the pool opened."],
   ];
 

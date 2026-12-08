@@ -25,6 +25,7 @@ export function AreaChart({ bars, unit }: { bars: Bar[]; unit: string }) {
 
   return (
     <figure className="flex min-h-0 flex-1 flex-col gap-1">
+      {bars[0].byTrade && <figcaption className="text-xs text-muted-foreground">Last {bars.length} trades</figcaption>}
       <div className="flex min-h-56 flex-1 gap-2">
         <svg viewBox={`0 0 ${W} 200`} preserveAspectRatio="none" className="h-auto w-full min-w-0 text-link" role="img"
           aria-label={`Price from ${amount(bars[0].open)} to ${amount(bars[bars.length - 1].close)} ${unit}`}>
