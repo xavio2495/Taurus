@@ -2,6 +2,7 @@
 //   node testnet.js deploy             verifier and hash library (once) and the standalone demo auction
 //   node testnet.js run                bid on the demo auction, the prover settles, claim, withdraw
 //   node testnet.js journey            launch through the factory, sealed bids, settle, seed the pool, claim, sell
+//   node testnet.js cloud              the same, but the deployed operator prover has to settle
 //   node testnet.js stall | finish     the reveal fallback, a day apart: no prover, a stranger settles
 //   node testnet.js sell <token>       only the sale, for a journey that stopped there
 //   node testnet.js sweep              return the bidder keys' leftover funds (done at the end of a run)
@@ -18,7 +19,8 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { chromium } from "playwright-core";
 import { proverPublicKey } from "../web/app/auction/seal.ts";
-import { auctionAbi, erc20Abi } from "../web/app/auction/bidder.ts";
+import { lockedTo, roundFor } from "../web/app/auction/timelock.ts";
+import { auctionAbi, erc20Abi, relayAbi } from "../web/app/auction/bidder.ts";
 import { pricePerToken, tokensOf } from "../web/app/auction/data.ts";
 
 const RPC = process.env.RPC ?? "https://testrpc.xlayer.tech";
@@ -171,7 +173,8 @@ function settle(auction, key) {
   link("settle", out.hash);
 }
 
-const readConfig = (auction) => client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" });
+// the public node can be a moment behind a launch
+const readConfig = (auction) => retry(() => client.readContract({ address: auction, abi: auctionAbi, functionName: "getConfig" }), 8);
 const withdrawAbi = parseAbi(["function withdraw()"]);
 
 async function run() {
@@ -253,6 +256,46 @@ async function journey() {
   await openPool(browser, launched);
 }
 
+// Sealed bids from the live site with nothing of ours settling: the deployed operator prover has to open the
+// time-locked bids and settle. Checks that what each bidder sent was locked to this auction's drand round.
+async function cloud() {
+  const bidders = bidderKeys();
+  await fund(bidders, "0.0018");
+  const launched = await launch("Taurus Locked", "TLOCK", [3600n, 86400n, 86400n]);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  const pages = await bidOnSite(browser, launched.auction, bidders);
+  const round = roundFor(BigInt(launched.commitEnd));
+  for (const sent of links.filter((l) => l.startsWith("sealed-send"))) {
+    const { logs } = await retry(() => client.getTransactionReceipt({ hash: sent.slice(-66) }));
+    const [{ args }] = parseEventLogs({ abi: relayAbi, eventName: "Sent", logs });
+    const locked = lockedTo(args.payload);
+    console.log("payload", (args.payload.length - 2) / 2, "bytes, locked to drand round", locked?.round, locked?.round === round ? "(this auction's close)" : "WRONG");
+  }
+  await until(BigInt(launched.commitEnd));
+  const settledAbi = parseAbi(["event Settled(uint256 clearingPrice, uint256[16] allocation, uint256 forfeited)"]);
+  const from = await client.getBlockNumber();
+  console.log("bidding closed; waiting for the operator prover");
+  let settled;
+  for (let i = 0; i < 90 && !settled; i++) {
+    await new Promise((r) => setTimeout(r, 10000));
+    const head = await client.getBlockNumber();
+    // public RPCs cap a log query at 100 blocks
+    for (let f = from; f <= head && !settled; f += 100n)
+      [settled] = await retry(() => client.getContractEvents({ address: launched.auction, abi: settledAbi, eventName: "Settled", fromBlock: f, toBlock: f + 99n < head ? f + 99n : head }));
+  }
+  if (!settled) throw new Error("not settled by the operator prover");
+  link("settle-by-cloud-prover", settled.transactionHash);
+  const { from: prover } = await client.getTransaction({ hash: settled.transactionHash });
+  const at = (await client.getBlock({ blockNumber: settled.blockNumber })).timestamp - BigInt(launched.commitEnd);
+  console.log("settled by", prover, "this many seconds after the close:", at, "price", settled.args.clearingPrice, "lots", settled.args.allocation.slice(0, 3).join(","));
+  await pages[0].getByText(/Receipt from the prover/).waitFor({ timeout: 120000 });
+  console.log("the page shows the prover's receipt");
+  await claimOnSite(pages[0]);
+  await pages[0].screenshot({ path: `${shots}cloud.png`, fullPage: true });
+  await browser.close();
+  await sweep();
+}
+
 // The fallback takes a day by design. `stall` launches, bids and reveals with no prover running; `finish`,
 // after revealEnd, settles as a stranger from a fresh clone of the public repository, then seeds, claims, sells.
 const STALL = `${KEYS}/stall.json`;
@@ -317,7 +360,7 @@ async function sweep() {
 }
 
 const before = await client.getBalance({ address: deployer.address });
-await { deploy: deployAll, run, journey, stall, finish, sell: async (t) => { await sell(t); await sweep(); }, sweep }[process.argv[2]](process.argv[3]);
+await { deploy: deployAll, run, journey, cloud, stall, finish, sell: async (t) => { await sell(t); await sweep(); }, sweep }[process.argv[2]](process.argv[3]);
 const after = await client.getBalance({ address: deployer.address });
 console.log(`deployer ${deployer.address}: ${formatEther(before)} -> ${formatEther(after)} OKB`);
 process.exit(0);
