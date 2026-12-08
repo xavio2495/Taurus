@@ -154,13 +154,24 @@ console.log(execFileSync("node", [new URL("./settle.js", import.meta.url).pathna
 // token symbols sit inside direction isolates
 await page.getByText(/Everyone pays 0\.006 tUSDT0 per \W?SALE/).waitFor({ timeout: 20000 });
 await page.getByText(/You won 120 \W?SALE/).waitFor();
+// the teaser runs the netlist on the revealed bids and must land on the price on chain
+await page.getByText("Watch how the price is found").click();
+await page.getByText("This auction's revealed bids").waitFor({ timeout: 30000 });
+await page.getByRole("button", { name: "Show the result" }).click();
+await page.getByText(/Everyone who gets something pays 0\.006 tUSDT0 per \W?SALE/).waitFor();
+await page.screenshot({ path: `${SHOTS}/teaser.png`, fullPage: true });
+// for someone who asked for less motion nothing plays by itself
+await page.emulateMedia({ reducedMotion: "reduce" });
+await page.getByRole("button", { name: /^Play/ }).waitFor({ state: "detached", timeout: 5000 });
+await page.emulateMedia({ reducedMotion: "no-preference" });
+await page.getByText("Watch how the price is found").click();
 await page.getByRole("button", { name: "Claim bid #3" }).click();
 await page.getByText("Claimed bid #3.").waitFor();
 await page.screenshot({ path: `${SHOTS}/settled.png`, fullPage: true });
 assert.equal(await read(token, "balanceOf", [me]), 120n * LOT);
 const bid = await read(auction, "bids", [3n]);
 assert.equal(bid[3], true, "claimed");
-assert.equal(bid[4], commitmentOf(JSON.parse(await page.evaluate(() => Object.entries(localStorage)[0][1]))[0]));
+assert.equal(bid[4], commitmentOf(JSON.parse(await page.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith("taurus:openings:"))[1]))[0]));
 assert.deepEqual(problems, []);
 console.log("web e2e ok", SHOTS);
 await browser.close();

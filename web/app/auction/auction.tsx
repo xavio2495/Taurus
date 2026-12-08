@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { formatUnits, isAddress, parseUnits, type Address } from "viem";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -16,9 +16,13 @@ import { isTaurusAuction, lotsFor, pricePerToken, ticksFor, tokensOf, type Units
 import { ADDRESSES, CHAIN_ID, LAUNCH } from "../deployments";
 import {
   MAX_DEPOSIT_TICKS, MAX_PRICE_TICKS, MAX_QTY_LOTS, NATIVE, auctionAbi, claimBid, claimRefund, findReceipt, commitBid, commitmentOf, deliverToProver, erc20Abi,
-  loadOpenings, newOpening, phaseOf, readAuction, revealBid, saveOpening, storageKey, type AuctionState, type Opening,
+  loadOpenings, newOpening, phaseOf, readAuction, readReveals, revealBid, saveOpening, storageKey, type AuctionState, type Opening,
 } from "./bidder";
 import type { Receipt } from "./seal.ts";
+import type { TeaserData } from "./clearing-teaser";
+
+// the netlist and its evaluator are loaded only when someone asks to watch
+const ClearingTeaser = lazy(() => import("./clearing-teaser"));
 
 // openings are sealed through this hub
 const HUB = ADDRESSES.RelayHub as Address;
@@ -57,6 +61,46 @@ function Countdown({ to, skew, label }: { to: bigint; skew: number; label: strin
         {left === undefined ? "…" : span(left)}
       </time>
     </p>
+  );
+}
+
+/** "Watch how the price is found": the auction's own bids when they are all public, an example otherwise. */
+function Watch({ address, state, price, lots }: {
+  address: Address; state: AuctionState; price: (ticks: number) => string; lots: (lots: number) => string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [real, setReal] = useState<TeaserData | null>();
+  // only the reveal fallback publishes openings; the bids it left out were left out of the proof too
+  const revealed = state.settled ? state.bids.filter((b) => b.revealed).map((b) => b.index) : [];
+  const key = revealed.join();
+
+  useEffect(() => {
+    if (!open || !key) return;
+    const wanted = key.split(",").map(Number);
+    readReveals(client, address, state.config.proveEnd, wanted).then(
+      (found) => setReal(found && {
+        bids: found.map((b) => ({ ...b, funded: true })),
+        reserve: Number(state.config.reservePrice),
+        supply: Number(state.config.supplyLots),
+      }),
+      () => setReal(null),
+    );
+  }, [open, key, address, state.config]);
+
+  const waiting = key !== "" && real === undefined;
+  return (
+    <details className="mt-6" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold">Watch how the price is found</summary>
+      <div className="mt-2">
+        {open && (waiting ? (
+          <p className="text-sm">Reading the revealed bids…</p>
+        ) : (
+          <Suspense fallback={<p className="text-sm">Loading the netlist…</p>}>
+            <ClearingTeaser key={real ? "real" : "example"} data={real ?? undefined} price={price} lots={lots} />
+          </Suspense>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -358,6 +402,8 @@ export function Auction({ auction }: { auction?: Address }) {
           </CardContent>
         </Card>
       )}
+
+      <Watch address={address} state={state} price={(ticks) => perToken(BigInt(ticks))} lots={tokens} />
 
       <details className="mt-6 text-sm">
         <summary className="font-semibold">What you are trusting</summary>

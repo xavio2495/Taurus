@@ -184,6 +184,33 @@ export async function findReceipt(client: PublicClient, hub: Address, chainId: n
 }
 
 /** `known` skips re-reading the terms, which never change. */
+const revealedEvent = parseAbi(["event Revealed(uint256 indexed index, uint256 price, uint256 qty, uint256 salt)"]);
+
+/**
+ * The openings published in the reveal fallback, or null if not all of the `wanted` indexes were found. Looks
+ * forward from the first block at proveEnd, where reveals start.
+ */
+export async function readReveals(client: PublicClient, auction: Address, proveEnd: bigint, wanted: number[]) {
+  const head = await client.getBlockNumber();
+  let from = BigInt(0), high = head;
+  while (from < high) {
+    const mid = (from + high) / BigInt(2);
+    // a block too old for the node to serve is certainly from before this auction
+    const before = await client.getBlock({ blockNumber: mid }).then((b) => b.timestamp < proveEnd, () => true);
+    if (before) from = mid + BigInt(1);
+    else high = mid;
+  }
+  const found = new Map<number, { price: number; qty: number }>();
+  for (let batch = 0; batch < 10 && from <= head && found.size < wanted.length; batch++, from += BigInt(1000)) {
+    const ranges = Array.from({ length: 10 }, (_, i) => from + BigInt(i * 100)).filter((f) => f <= head);
+    const logs = await Promise.all(ranges.map((f) => client.getContractEvents({
+      address: auction, abi: revealedEvent, eventName: "Revealed", fromBlock: f, toBlock: f + BigInt(99) < head ? f + BigInt(99) : head,
+    })));
+    for (const { args } of logs.flat()) found.set(Number(args.index), { price: Number(args.price), qty: Number(args.qty) });
+  }
+  return wanted.every((i) => found.has(i)) ? wanted.map((i) => found.get(i)!) : null;
+}
+
 export async function readAuction(client: PublicClient, auction: Address, known?: AuctionConfig) {
   const read = <T>(functionName: string, args: unknown[] = []) =>
     client.readContract({ address: auction, abi: auctionAbi, functionName, args } as Parameters<PublicClient["readContract"]>[0]) as Promise<T>;
