@@ -311,7 +311,7 @@ export function NewLaunch() {
         </NativeSelect>
         <p className="text-sm text-muted-foreground">{PRESETS.find((p) => p.circuitId === preset)?.description}</p>
         <div aria-live="polite" className="border p-3">
-          <p className="mb-2 text-xs text-muted-foreground">Preview, not yet checked against a launch on chain.</p>
+          <p className="mb-2 text-xs text-muted-foreground">Preview of the rule check.</p>
           {ruleError ? (
             <p role="alert" className={`break-words ${red}`}>{ruleError}</p>
           ) : !rule ? (
@@ -327,7 +327,7 @@ export function NewLaunch() {
           {rule && preset === null && (
             <p className="mt-2 text-sm">
               {existing === undefined ? "Looking for it on the processor…"
-                : existing === null ? "Not on the processor yet: creating will tape it out first."
+                : existing === null ? "Creating will tape it out first."
                 : `Already taped out as circuit #${existing}; it will be reused.`}
             </p>
           )}
@@ -385,8 +385,8 @@ export function NewLaunch() {
               }}
             />
           </label>
-          <Hint label="Limits for your own rule">
-            Rules are limited to {MAX_RECORDS.toLocaleString("en-US")} gates, so a rule always fits in one tape-out transaction.
+          <Hint label="About your own rule">
+            A rule of up to {MAX_RECORDS.toLocaleString("en-US")} gates fits in one tape-out transaction.
             Pool-only launches are priced in OKB.
           </Hint>
           <div className="space-y-3">

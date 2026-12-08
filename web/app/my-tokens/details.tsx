@@ -34,7 +34,7 @@ export function Details({ launchId, saved }: { launchId: number; saved: (m: Meta
       saved({ description, image: image.length ? URL.createObjectURL(new Blob([image], { type: "image/webp" })) : undefined, links: [] });
     } catch (e) {
       const message = (e as Error).message;
-      setError(message.includes("AlreadySet") ? "This token already has its details; they cannot be changed." : message.split("\n").slice(0, 3).join(" "));
+      setError(message.includes("AlreadySet") ? "This token already has its details, and they are permanent." : message.split("\n").slice(0, 3).join(" "));
     }
     setBusy(false);
   }
@@ -43,7 +43,7 @@ export function Details({ launchId, saved }: { launchId: number; saved: (m: Meta
     <details className="border-t pt-3 text-sm">
       <summary className="cursor-pointer text-primary underline">Set picture and description</summary>
       <form className="mt-3 space-y-3" action={submit}>
-        <p className="text-muted-foreground">This can be written once and never changed.</p>
+        <p className="text-muted-foreground">Written once, and permanent.</p>
         <label className="block">Picture (cropped square)<Input name="picture" type="file" accept="image/*" /></label>
         <label className="block">Description<Textarea name="description" maxLength={280} /></label>
         <label className="block">Website<Input name="website" placeholder="https://" /></label>

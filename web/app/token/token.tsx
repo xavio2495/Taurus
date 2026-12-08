@@ -165,8 +165,8 @@ function Overview({ launch }: { launch: Launch }) {
                 <h2 className="flex items-center gap-1 font-semibold">
                   Rule check
                   <Hint label="What the rule check means">
-                    Your browser read the rule circuit from the testnet processor and ran it on every input. “Checked” means the proved
-                    lines and nothing else: nothing about price or what holders do. <Link className="underline" href="/about">More</Link>
+                    Your browser read the rule circuit from the testnet processor and ran it on every input. “Checked” means exactly the
+                    proved lines. <Link className="underline" href="/about">More</Link>
                   </Hint>
                 </h2>
                 <p className="text-sm tabular-nums text-muted-foreground">{good ? `${proved}/${lines.length} lines proved on every input` : rule ? "" : "Checking every input…"}</p>

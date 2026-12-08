@@ -15,7 +15,7 @@ export function WalletPicker() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Connect a wallet</DialogTitle>
-          <DialogDescription>On X Layer testnet. Testnet coins have no value.</DialogDescription>
+          <DialogDescription>On X Layer testnet.</DialogDescription>
         </DialogHeader>
         {request && request.choices.length > 0 ? (
           <ul className="space-y-2">

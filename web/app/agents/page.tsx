@@ -16,7 +16,6 @@ export default function Agents() {
           <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">{`git clone https://github.com/xavio2495/Taurus
 cd Taurus/circuits && npm install --no-save viem
 node agent/check-launch.js <launch id>`}</pre>
-          <p className="mt-2 text-xs text-muted-foreground">npm package coming.</p>
           <a className="mt-2 inline-block text-sm underline" href="https://github.com/xavio2495/Taurus/tree/main/circuits" target="_blank" rel="noopener noreferrer">Source</a>
         </Panel>
         <Panel title={<><Bot aria-hidden="true" className="size-4" /> Check API (x402)</>}>

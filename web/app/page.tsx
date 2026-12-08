@@ -8,8 +8,8 @@ export default function Home() {
       <h1 className="mb-4 flex flex-wrap items-center gap-2 text-lg font-bold">
         Check the rule before you buy
         <Hint label="What the mark on each token means">
-          Your browser checks each token&apos;s rule on every input. The mark counts the lines it could not prove. It says
-          nothing about price or what holders do. <Link className="underline" href="/about">More</Link>
+          Your browser checks each token&apos;s rule on every input. A tick means every line is
+          proved; a number counts the warnings. <Link className="underline" href="/about">More</Link>
         </Hint>
       </h1>
       <Overview />

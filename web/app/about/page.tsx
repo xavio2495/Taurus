@@ -42,7 +42,7 @@ export default function About() {
           );
         })}
       </ol>
-      <p className="text-sm text-muted-foreground">“Checked” means the proved lines and nothing else: not price, liquidity or what holders do.</p>
+      <p className="text-sm text-muted-foreground">“Checked” means exactly the proved lines.</p>
 
       <details className={section}>
         <summary className={heading}>Two example rules, checked now</summary>
@@ -76,7 +76,7 @@ export default function About() {
           </tbody>
         </table>
         <p className="mt-2 text-sm">
-          Rows from tests are execution gas only. Our testnet processor uses less gas than TapeOut on mainnet, so rows that run a circuit are not mainnet costs.
+          Rows from tests are execution gas. Rows that run a circuit are figures from the Taurus testnet processor.
         </p>
       </details>
 

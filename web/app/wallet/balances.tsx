@@ -68,8 +68,7 @@ function Holdings({ account }: { account: Address }) {
         <dl className="grid grid-cols-3 gap-4">
           {(money ?? [["OKB", "…"], ["Test USDT0", "…"], ["Payment token", "…"]]).map(([label, value]) => <Stat key={label} label={label} value={value} />)}
         </dl>
-        <p className="mt-3 text-sm text-muted-foreground">Testnet money has no value.</p>
-        <a className={buttonVariants({ variant: "outline", className: "mt-2" })} href={FAUCET} target="_blank" rel="noopener noreferrer">Get testnet OKB</a>
+        <a className={buttonVariants({ variant: "outline", className: "mt-3" })} href={FAUCET} target="_blank" rel="noopener noreferrer">Get testnet OKB</a>
       </Panel>
 
       <section aria-label="Tokens held">

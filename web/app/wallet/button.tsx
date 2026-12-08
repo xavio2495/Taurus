@@ -62,7 +62,6 @@ export function WalletButton({ card = false }: { card?: boolean }) {
           <DialogDescription className="break-all">{account}</DialogDescription>
         </DialogHeader>
         <p className="text-2xl font-bold tabular-nums">{okb}</p>
-        <p className="text-muted-foreground">Testnet OKB has no value.</p>
         <div className="flex flex-wrap gap-2">
           <a className={buttonVariants({ size: "lg" })} href={FAUCET} target="_blank" rel="noopener noreferrer">Get testnet OKB</a>
           <a className={buttonVariants({ size: "lg", variant: "secondary" })} href={EXPLORER + account} target="_blank" rel="noopener noreferrer">Explorer</a>
