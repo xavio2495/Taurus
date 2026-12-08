@@ -47,6 +47,11 @@ export const launches = (fresh = false) => {
   }));
 };
 
+/** Call after creating a token: the pages share one list, and the next one must see it. */
+export const forgetLaunches = () => {
+  cache = undefined;
+};
+
 export function useLaunches() {
   const [list, setList] = useState<Launch[] | "error">();
   useEffect(() => {

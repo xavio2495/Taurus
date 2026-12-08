@@ -29,6 +29,8 @@ const { page, problems, miner, url, appears, stop } = await start(me);
 try {
   await page.goto(`${url}/token?id=${launchId}`);
   await appears(page.getByText("you receive half; half is burned"));
+  // the trap's warnings are readable as the page opens
+  assert.ok(await page.getByText("Some swaps pay a 90% fee.").isVisible(), "the warning sentence is visible without a click");
   await page.screenshot({ path: `${SHOTS}/bond-open.png`, fullPage: true });
   const burn = "0x000000000000000000000000000000000000dEaD";
   const [before, burned] = await Promise.all([client.getBalance({ address: me }), client.getBalance({ address: burn })]);

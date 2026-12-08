@@ -158,7 +158,8 @@ function Overview({ launch }: { launch: Launch }) {
         <ul>
           {lines.map((l) => (
             <li key={l.text} className="border-b last:border-b-0">
-              <details>
+              {/* a warning is read without a click */}
+              <details open={!l.ok}>
                 <summary className="flex min-h-12 cursor-pointer items-center gap-3 px-4">
                   {l.ok ? <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-proved" /> : <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-warn" />}
                   <span className="font-medium">{title(l.text)}</span>

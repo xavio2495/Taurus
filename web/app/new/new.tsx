@@ -16,6 +16,7 @@ import { fetchBonds } from "../../../circuits/checker/chain.js";
 import { KINDS } from "../../../circuits/checker/refute.js";
 import { RPC, client, processorAbi } from "../chain";
 import { amount } from "../format";
+import { forgetLaunches } from "../launches";
 import { ADDRESSES, LAUNCH } from "../deployments";
 import { contractsCanChange } from "../badge";
 import { Stamp } from "../stamp";
@@ -192,6 +193,7 @@ export function NewLaunch() {
       const receipt = await send(wallet, call);
       const log = receipt.logs.find((l) => l.address.toLowerCase() === factory.toLowerCase() && l.topics[0] === LAUNCHED)!;
       const id = BigInt(log.topics[1] as Hex);
+      forgetLaunches();
       setDone({ id });
 
       const after: typeof steps = [];

@@ -75,7 +75,7 @@ try {
   await page.getByRole("button", { name: "Get quote" }).click();
   await page.getByRole("button", { name: "Confirm buy" }).click({ timeout: 60_000 });
   await appears(page.getByRole("status").filter({ hasText: /^Done:/ }), 90_000);
-  await appears(page.getByRole("cell", { name: "Buy" }), 90_000);
+  await appears(page.getByRole("region", { name: "Trades" }).locator("a", { hasText: "Buy at" }), 90_000);
   // the overview carries the audit, the holders and the on-chain answer
   await page.goto(`${url}/token?id=${count}`);
   await appears(page.getByRole("link", { name: "Liquidity pool" }));
