@@ -6,8 +6,8 @@ export const metadata: Metadata = { title: "Opening auction · Taurus (Testnet)"
 
 export default function Page() {
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="mt-6 text-3xl font-semibold">Opening auction</h1>
+    <main className="mx-auto w-full max-w-3xl px-4 py-4">
+      <h1 className="text-lg font-bold">Opening auction</h1>
       <p className="mt-2">
         Sealed bids, and one price for everyone who wins. <Link className="underline" href="/">Back to Taurus</Link>
       </p>

@@ -9,6 +9,8 @@ import { check } from "../../../circuits/checker/check.js";
 import { counterexample } from "../../../circuits/checker/refute.js";
 import { CHECK_RPCS, client, tokenAbi } from "../chain";
 import { CHAIN_ID, LAUNCH } from "../deployments";
+import { span } from "../format";
+import { Hint, Ring } from "../ui";
 import { connect, margin, retry, within } from "./wallet";
 
 const bondAbi = parseAbi([
@@ -122,48 +124,49 @@ export function Bonds({ launchId, circuitId, r }: { launchId: bigint; circuitId:
 
   return (
     <section className="border p-4">
-      <h2 className="text-lg font-semibold">Bonded claims</h2>
-      {!bonds && <p className="mt-2">Reading the bonds…</p>}
-      {bonds === "error" && <p className="mt-2">Could not read the bonds on testnet.</p>}
-      {Array.isArray(bonds) && !bonds.length && <p className="mt-2">The launcher has bonded no claim.</p>}
+      <h2 className="flex items-center gap-2 font-semibold">
+        Bonded claims
+        <Hint label="What a bond is">
+          The creator puts money behind a line of the card. One input that breaks it takes the money: you receive half; half is
+          burned. Otherwise it goes back to them after the window.
+        </Hint>
+      </h2>
+      {!bonds && <p className="mt-2 text-sm text-muted-foreground">Reading the bonds…</p>}
+      {bonds === "error" && <p className="mt-2 text-sm">Could not read the bonds on testnet.</p>}
+      {Array.isArray(bonds) && !bonds.length && <p className="mt-2 text-sm text-muted-foreground">None posted.</p>}
       <ul className="mt-2 space-y-3">
         {Array.isArray(bonds) &&
           bonds.map((b) => {
             const open = !b.closed && b.end > now;
             const found = open ? counterexample(r, b.kind, b.param) : null;
+            const when = new Date(b.end * 1000).toLocaleString();
             return (
-              <li key={b.id} className="border p-4">
-                <p>
-                  <strong>{b.money}</strong> on “{CLAIMS[b.kind as keyof typeof CLAIMS](b.param)}”
-                </p>
-                <p className="text-sm">
-                  {b.closed
-                    ? "Closed: the bond was taken or returned."
-                    : `${open ? "Refutable until" : "The window ended"} ${new Date(b.end * 1000).toLocaleString()}.`}
-                </p>
-                {open && !found && <p className="text-sm">The checker found no input that breaks this claim.</p>}
-                {found && (
-                  <>
-                    <p className={`text-sm ${red}`}>
-                      The checker found an input that breaks this claim. If you refute it, you receive half; half is burned.
-                    </p>
-                    <Button
-                      size="lg"
-                      variant="outline"
-                      className="mt-2"
-                      disabled={busy}
-                      onClick={() => run(b.id, found)}
-                    >
-                      Refute
-                    </Button>
-                  </>
-                )}
+              <li key={b.id} className="flex gap-3">
+                <Ring
+                  value={open ? b.end - now : 0} max={86_400} tone={found ? "text-warn" : "text-primary"}
+                  label={b.closed ? "Closed: the bond was taken or returned" : open ? `Refutable until ${when}` : `The window ended ${when}`}
+                />
+                <div className="min-w-0">
+                  <p className="font-semibold tabular-nums">
+                    {b.money} <span className="font-normal text-muted-foreground">{b.closed ? "closed" : open ? `${span(b.end - now)} left` : "ended"}</span>
+                  </p>
+                  <p className="text-sm">{CLAIMS[b.kind as keyof typeof CLAIMS](b.param)}</p>
+                  {open && !found && <p className="text-xs text-muted-foreground">No input found that breaks it.</p>}
+                  {found && (
+                    <>
+                      <p className={`text-sm ${red}`}>An input breaks this. Refute it: you receive half; half is burned.</p>
+                      <Button size="lg" className="mt-2" disabled={busy} onClick={() => run(b.id, found)}>
+                        Refute
+                      </Button>
+                    </>
+                  )}
+                </div>
               </li>
             );
           })}
       </ul>
-      {status && <p role="status" className="mt-3 break-words">{status}</p>}
-      {error && <p role="alert" className={`mt-3 break-words ${red}`}>{error}</p>}
+      {status && <p role="status" className="mt-3 text-sm break-words">{status}</p>}
+      {error && <p role="alert" className={`mt-3 text-sm break-words ${red}`}>{error}</p>}
     </section>
   );
 }

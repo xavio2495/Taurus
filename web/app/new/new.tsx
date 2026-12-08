@@ -20,6 +20,7 @@ import { forgetLaunches } from "../launches";
 import { ADDRESSES, LAUNCH } from "../deployments";
 import { contractsCanChange } from "../badge";
 import { Stamp } from "../stamp";
+import { Hint } from "../ui";
 import { Lines } from "../rule-card";
 import { connect, send } from "../launch/wallet";
 import { card } from "../../../circuits/checker/card.js";
@@ -281,7 +282,7 @@ export function NewLaunch() {
   const warnings = rule ? card(rule.r).filter((l) => !l.ok).length : undefined;
 
   return (
-    <form className="mt-6 space-y-5" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}
+    <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}
       onInput={(e) => describe(e.currentTarget)} onFocus={(e) => describe(e.currentTarget)}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block">Name<Input name="name" required maxLength={40} /></label>
@@ -310,7 +311,7 @@ export function NewLaunch() {
         </NativeSelect>
         <p className="text-sm text-muted-foreground">{PRESETS.find((p) => p.circuitId === preset)?.description}</p>
         <div aria-live="polite" className="border p-3">
-          <p className="mb-2 text-sm text-muted-foreground">Preview: not yet checked against a launch on chain.</p>
+          <p className="mb-2 text-xs text-muted-foreground">Preview, not yet checked against a launch on chain.</p>
           {ruleError ? (
             <p role="alert" className={`break-words ${red}`}>{ruleError}</p>
           ) : !rule ? (
@@ -372,8 +373,7 @@ export function NewLaunch() {
               <option value={ADDRESSES.TestUSDT0}>Test USDT0</option>
             </NativeSelect>
           </label>
-          <p className="text-sm text-muted-foreground">Pool-only launches are priced in OKB.</p>
-          <label className="block">
+                    <label className="block">
             Your own rule: netlist bytes (.hex or .bin)
             <Input
               type="file" accept=".hex,.bin"
@@ -385,14 +385,18 @@ export function NewLaunch() {
               }}
             />
           </label>
-          <p className="text-sm text-muted-foreground">
+          <Hint label="Limits for your own rule">
             Rules are limited to {MAX_RECORDS.toLocaleString("en-US")} gates, so a rule always fits in one tape-out transaction.
-          </p>
+            Pool-only launches are priced in OKB.
+          </Hint>
           <div className="space-y-3">
-            <p className="font-semibold">Bonds</p>
-            <p className="text-sm text-muted-foreground">
-              Put OKB behind a line the checker proved. Anyone who breaks it takes half and half is burned; otherwise you get it back after the window.
-            </p>
+            <div className="flex items-center gap-2 font-semibold">
+              Bonds
+              <Hint label="What a bond is">
+                Put OKB behind a line the checker proved. Anyone who breaks it takes half and half is burned; otherwise you get it
+                back after the window.
+              </Hint>
+            </div>
             {rule && provedClaims(rule.r).map((c, i) => (
               <label key={`${rule.sha}${c.kind}`} className="block">
                 “{c.text}” — OKB to bond

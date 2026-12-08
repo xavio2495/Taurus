@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { Coins, Gavel, ShieldCheck } from "lucide-react";
 import gas from "../../../contracts/deployments/gas-1952.json";
 import { build } from "../../../circuits/rules/rules.js";
 import { ADDRESSES, CONTRACTS, EXPLORER } from "../deployments";
 import { OnChain } from "../on-chain";
 import { RuleCard } from "../rule-card";
 
-const section = "mt-10";
-const heading = "text-xl font-semibold";
+const section = "border p-4";
+const heading = "cursor-pointer font-semibold";
 const PROOF_SHA: Record<string, string | undefined> = {
   "Clearing netlist": ADDRESSES.proofNetlistSha256.clearing,
   "Funding netlist": ADDRESSES.proofNetlistSha256.funding,
@@ -14,32 +15,44 @@ const PROOF_SHA: Record<string, string | undefined> = {
 // the source of everything we deployed is on Sourcify; Permit2 is not ours
 const link = (address: string) => (address === ADDRESSES.Permit2 ? EXPLORER + address : `https://repo.sourcify.dev/1952/${address}`);
 
-export const metadata: Metadata = { title: "Under the hood · Taurus (Testnet)" };
+export const metadata: Metadata = { title: "About · Taurus (Testnet)" };
 
 export default function About() {
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      {/* eslint-disable-next-line @next/next/no-img-element -- a static SVG */}
-      <img src="/brand/taurus-icon.svg" alt="Taurus" className="size-16 dark:invert" />
-      <h1 className="mt-6 text-3xl font-semibold">Under the hood</h1>
-      <p className="mt-2">
-        A sealed one-price opening auction, then Uniswap v4 trading under rules your browser checks on every input.
-      </p>
+    <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4">
+      <div className="flex items-center gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a static SVG */}
+        <img src="/brand/taurus-icon.svg" alt="Taurus" className="size-12 dark:invert" />
+        <h1 className="text-lg font-bold">How a token works here</h1>
+      </div>
+      <ol className="grid gap-3 sm:grid-cols-3">
+        {[
+          [Gavel, "One opening price", "Sealed bids; every winner pays the same."],
+          [ShieldCheck, "A rule you can check", "Your browser runs it on every input."],
+          [Coins, "Claims with money on them", "Break one: you get half, half burns."],
+        ].map(([Icon, head, line]) => {
+          const I = Icon as typeof Gavel;
+          return (
+            <li key={head as string} className="border p-4">
+              <I aria-hidden="true" className="size-8 text-primary" />
+              <h2 className="mt-2 font-semibold">{head as string}</h2>
+              <p className="text-sm text-muted-foreground">{line as string}</p>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="text-sm text-muted-foreground">“Checked” means the proved lines and nothing else: not price, liquidity or what holders do.</p>
 
-      <section className={section}>
-        <h2 className={heading}>Trading rules</h2>
-        <p className="mt-2 mb-4">
-          Your browser reads these two example netlists from the testnet processor and checks them now.
-          “Checked” covers the proved lines and nothing else: it says nothing about price, liquidity or what holders do.
-        </p>
-        <div className="space-y-4">
+      <details className={section}>
+        <summary className={heading}>Two example rules, checked now</summary>
+        <div className="mt-3 space-y-4">
           <RuleCard title="Example: honest rule" hex={build(false).bytes.toString("hex")} circuit={ADDRESSES.honestCircuitId} />
           <RuleCard title="Example: trap rule" hex={build(true).bytes.toString("hex")} circuit={ADDRESSES.trapCircuitId} />
         </div>
-      </section>
+      </details>
 
-      <section className={section}>
-        <h2 className={heading}>Gas</h2>
+      <details className={section}>
+        <summary className={heading}>Gas</summary>
         <table className="mt-2 w-full text-left text-sm">
           <thead>
             <tr>
@@ -64,10 +77,10 @@ export default function About() {
         <p className="mt-2 text-sm">
           Rows from tests are execution gas only. Our testnet processor uses less gas than TapeOut on mainnet, so rows that run a circuit are not mainnet costs.
         </p>
-      </section>
+      </details>
 
-      <section className={section}>
-        <h2 className={heading}>Addresses</h2>
+      <details className={section}>
+        <summary className={heading}>Contract addresses</summary>
         <dl className="mt-2 space-y-3">
           {CONTRACTS.map(([name, role, address]) => (
             <div key={name}>
@@ -93,7 +106,7 @@ export default function About() {
             </div>
           ))}
         </dl>
-      </section>
+      </details>
     </main>
   );
 }
