@@ -12,6 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { client } from "../chain";
 import { connect } from "../launch/wallet";
 import { inText, ticker } from "../text";
+import { Warnings } from "../trade/warnings";
+import { useRuleGate } from "./gate";
 import { isTaurusAuction, lotsFor, pricePerToken, ticksFor, tokensOf, type Units } from "./data.ts";
 import { ADDRESSES, CHAIN_ID, LAUNCH } from "../deployments";
 import {
@@ -124,6 +126,8 @@ export function Auction({ auction, compact, noNewBids }: {
   const [owed, setOwed] = useState(BigInt(0));
   const [receipts, setReceipts] = useState<Record<string, Receipt>>({});
   const [skew, setSkew] = useState(0);
+  // the compact panel sits in the trade page, which checks the rule itself
+  const gate = useRuleGate(compact ? undefined : address);
 
   useEffect(() => {
     if (!candidate) return;
@@ -292,8 +296,9 @@ export function Auction({ auction, compact, noNewBids }: {
       )}
       {alerts}
 
-      {phase === "commit" && noNewBids && <p role="alert" className="mt-4 text-warn">{noNewBids}</p>}
-      {phase === "commit" && !noNewBids && (
+      {phase === "commit" && <div className={gate.warned.length ? "mt-4" : ""}><Warnings lines={gate.warned} before="bid" /></div>}
+      {phase === "commit" && (noNewBids ?? gate.noNewBids) && <p role="alert" className="mt-4 text-warn">{noNewBids ?? gate.noNewBids}</p>}
+      {phase === "commit" && !(noNewBids ?? gate.noNewBids) && (
         <Card className="mt-6">
         <CardHeader><CardTitle><h2>Place a sealed bid</h2></CardTitle></CardHeader>
         <CardContent>

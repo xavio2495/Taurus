@@ -120,6 +120,13 @@ await page.getByRole("button", { name: "Commit bid" }).waitFor();
 assert.match(await warning.innerText(), /fee|blocked|sell/i);
 assert.ok((await warning.boundingBox()).y < (await page.getByRole("button", { name: "Commit bid" }).boundingBox()).y, "warnings sit above the form");
 await page.screenshot({ path: `${SHOTS}/trade-trap-auction.png`, fullPage: true });
+// the standalone auction page says the same before its form
+const trapAuction = (await client.readContract({ ...factory, functionName: "getLaunch", args: [trapped] })).auction;
+await page.goto(`http://127.0.0.1:${server.address().port}/auction?a=${trapAuction}`);
+await warning.waitFor({ timeout: 60000 });
+await page.getByRole("button", { name: "Commit bid" }).waitFor();
+await page.goto(url + trapped);
+await warning.waitFor({ timeout: 60000 });
 
 // when the rule cannot be read, no new bid is offered
 await page.route(`${RPC}/**`, async (route) => {
