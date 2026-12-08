@@ -113,8 +113,10 @@ export function Coins() {
       volume: all.volume, trades: all.buys + all.sells, last: all.last,
     };
   });
-  // OKB traded in each of the last 24 hours, on the tokens listed here that are priced in it
-  const hours = tape.complete
+  // OKB traded in each of the last 24 hours, on the tokens listed here that are priced in it. The scan only
+  // has to reach back to the oldest listed pool's opening.
+  const oldest = Math.max(0, ...rows.map((r) => (r.now ? clockNow - r.now.openedAt : 0)));
+  const hours = rows.every((r) => r.now !== undefined) && (tape.complete || tape.covered >= Math.min(oldest, 86_400))
     ? rows.filter((r) => r.quoteSymbol === "OKB").flatMap((r) => r.fills).reduce((out, f) => {
         const ago = Math.floor((clockNow - f.time) / 3600);
         if (ago >= 0 && ago < 24) out[23 - ago] += f.quote;
