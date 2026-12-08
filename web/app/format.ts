@@ -11,7 +11,7 @@ function tiny(n: number) {
 export const amount = (n: number) =>
   !Number.isFinite(n) ? "—"
   : n === 0 ? "0"
-  : Math.abs(n) < 0.0001 ? tiny(n)
+  : Math.abs(n) < 0.001 ? tiny(n)
   : Math.abs(n) >= 1000 ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(n)
   : Math.abs(n) >= 1 ? n.toFixed(2)
   : new Intl.NumberFormat("en-US", { maximumSignificantDigits: 4 }).format(n);

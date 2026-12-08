@@ -90,7 +90,8 @@ export function Coins() {
       ...l, ...more, fills,
       auctionLive: auctions.find((a) => a.launchId === l.id && a.phase === "commit" && a.commitEnd > clockNow),
       // unknown until the scan reaches back across the chosen window
-      moved: more.now && tape.covered >= window_ ? change(fills, more.now.price, clockNow, window_) : null,
+      // the scan has to reach back across the window, or to the pool's opening if that is nearer
+      moved: more.now && tape.covered >= Math.min(window_, clockNow - more.now.openedAt) ? change(fills, more.now.price, clockNow, window_) : null,
       volume: all.volume, trades: all.buys + all.sells, last: all.last,
     };
   });
@@ -112,7 +113,7 @@ export function Coins() {
     : r.now === null ? "Not trading yet"
     : `${amount(r.now.marketCap)} ${r.quoteSymbol}`;
   const age = (r: Row) => (r.now ? span(clockNow - r.now.openedAt) : "—");
-  const moved = (r: Row) => <span className={tone(r.moved)}>{r.moved === null ? "…" : percent(r.moved)}</span>;
+  const moved = (r: Row) => <span className={tone(r.moved)}>{r.moved === null ? "—" : percent(r.moved)}</span>;
   const buyLink = (r: Row) =>
     r.now && (
       <Link href={`/launch?id=${r.id}&buy=${encodeURIComponent(quick)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -225,8 +226,8 @@ export function Coins() {
                 <TableCell className="text-right">{cap(r)}</TableCell>
                 <TableCell className="text-right">{r.now ? moved(r) : "—"}</TableCell>
                 <TableCell className="text-right">{age(r)}</TableCell>
-                <TableCell className="text-right">{r.now ? `${amount(r.volume)}${tape.complete ? "" : "…"}` : "—"}</TableCell>
-                <TableCell className="text-right">{r.now ? `${r.trades}${tape.complete ? "" : "…"}` : "—"}</TableCell>
+                <TableCell className="text-right">{r.now && (tape.complete || tape.covered >= clockNow - r.now.openedAt) ? amount(r.volume) : "—"}</TableCell>
+                <TableCell className="text-right">{r.now && (tape.complete || tape.covered >= clockNow - r.now.openedAt) ? r.trades : "—"}</TableCell>
                 <TableCell><Stamp warnings={r.warnings} canChange={canChange} /></TableCell>
                 <TableCell className="text-right">{buyLink(r)}</TableCell>
               </TableRow>

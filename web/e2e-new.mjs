@@ -80,15 +80,14 @@ try {
   await appears(page.getByRole("link", { name: "Liquidity pool" }));
   await page.getByRole("tab", { name: "Trades" }).click();
   await appears(page.getByText(/Also verified on chain: \d+ free calls/), 90_000);
-  // two tiny buys move the price by next to nothing: the candles must sit level in the middle
+  // two tiny buys move the price by next to nothing: the chart must be one labelled level line
   await page.getByLabel(/Amount to spend/).fill("0.000001");
   await page.getByRole("button", { name: "Buy", exact: true }).click();
   await page.getByRole("button", { name: "Confirm buy" }).click({ timeout: 60_000 });
   await appears(page.getByRole("status").filter({ hasText: /^Done/ }), 90_000);
-  const candle = page.locator("rect[data-candle]");
-  await candle.first().waitFor({ state: "attached", timeout: 90_000 });
-  const tops = await candle.evaluateAll((all) => all.map((r) => Number(r.getAttribute("data-candle"))));
-  assert.ok(tops.every((y) => Math.abs(y - 100) < 5), `level candles, got ${tops}`);
+  const line = page.locator("path[data-level]");
+  await line.waitFor({ state: "attached", timeout: 90_000 }); // a level line has no height, so is never "visible"
+  assert.equal(await line.getAttribute("d"), `M0 100H600`, "level, full width, in the middle");
   await page.screenshot({ path: `${SHOTS}/token.png`, fullPage: true });
 
   // the table's quick buy only types the amount in: the figure and the signature still take two clicks

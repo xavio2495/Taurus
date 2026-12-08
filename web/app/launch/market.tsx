@@ -65,7 +65,9 @@ export function Page({ id, info, metadata, children }: {
     () => (tape.clock ? tape.swaps.filter((s) => s.pool === info.poolId).map((s) => fill(s, { tokenIs0, quoteDecimals: info.quoteDecimals }, tape.clock!)) : []),
     [tape, info.poolId, info.quoteDecimals, tokenIs0],
   );
-  const moved = now && tape.complete ? change(fills, now.price, time, 86_400) : null;
+  // a pool younger than a day only needs the scan to reach back to its opening
+  const scanned = !!now && (tape.complete || tape.covered >= time - now.openedAt);
+  const moved = now && scanned ? change(fills, now.price, time, 86_400) : null;
   const figure = (label: string, value: ReactNode, big = false) => (
     <div>
       <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -106,8 +108,8 @@ export function Page({ id, info, metadata, children }: {
           <dl className="flex min-h-14 w-full flex-wrap items-end gap-x-6 gap-y-1 tabular-nums md:w-auto md:justify-end md:text-right">
             {figure("Market cap", `${amount(now.marketCap)} ${info.quoteSymbol}`, true)}
             {figure("Price", `${amount(now.price)} ${info.quoteSymbol}`)}
-            {figure("24h change", <span className={moved === null ? "" : tone(moved)}>{moved === null ? "…" : percent(moved)}</span>)}
-            {figure("24h volume", `${amount(totals(fills).volume)}${tape.complete ? "" : "…"} ${info.quoteSymbol}`)}
+            {figure("24h change", <span className={moved === null ? "" : tone(moved)}>{moved === null ? "—" : percent(moved)}</span>)}
+            {figure("24h volume", scanned ? `${amount(totals(fills).volume)} ${info.quoteSymbol}` : "—")}
             {figure("Supply", amount(now.supply))}
           </dl>
         )}
@@ -185,7 +187,7 @@ export function Board({ info, now, clock, fills, children }: Live & { info: Toke
               ))}
             </div>
           </div>
-          <Chart points={points} seconds={range} scale={asCap ? (now?.supply ?? 0) : 1} unit={`${asCap ? "Market cap" : "Price"}, ${info.quoteSymbol}`} />
+          <Chart points={points} now={clock?.headTime ?? 0} seconds={range} scale={asCap ? (now?.supply ?? 0) : 1} unit={`${asCap ? "Market cap" : "Price"}, ${info.quoteSymbol}`} />
         </section>
       ) : (
         <p className="border p-4 text-muted-foreground">The chart and trades start when the pool opens.</p>
