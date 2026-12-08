@@ -292,6 +292,8 @@ Launch 2, with bids placed on the site's auction page by a headless browser hold
 
 Launch 11 repeated the opening with time-locked bids, placed from the live site (auction [`0xF0dDFAE6…`](https://web3.okx.com/explorer/x-layer-testnet/address/0xF0dDFAE66Ec1ec9287dc89Aeec9470899F334495)). The scheduled prover settled it 221 s after bidding closed: one locked opening sent [`0x9dfc2e44…`](https://web3.okx.com/explorer/x-layer-testnet/tx/0x9dfc2e44122768a78e364d03916f2687d952a2c45e946922934dfc541db6ec1c), settlement [`0x5dcbf97b…`](https://web3.okx.com/explorer/x-layer-testnet/tx/0x5dcbf97b2311687b7e08a8d5426ab2bf470f68a86ef6cde9c6761d1e616caa3f).
 
+Launch 4 took the fallback path: bidders revealed on chain and the settlement was proved with the published proving files (auction [`0x3A481b88…`](https://web3.okx.com/explorer/x-layer-testnet/address/0x3A481b88E9fa6a31da62015e9f8967Cd968d7B65)). One reveal [`0x2d79f32c…`](https://web3.okx.com/explorer/x-layer-testnet/tx/0x2d79f32c518785f43236197a9b1cccbb74f0449abe4065c77dd6cfca80edf4b0), settlement [`0x8d8c765c…`](https://web3.okx.com/explorer/x-layer-testnet/tx/0x8d8c765c46266b4dee4099a31584bfef0ac9a322244d485ee970e69ef53f2b26).
+
 ### Refute a false claim
 
 The sentence "the rule's fee never rises after your swap" was bonded on launch 0 and launch 1.
@@ -364,7 +366,7 @@ The free on-chain check costs 20.6 million gas for one state of the standard rul
 | circuits, checker, agent tool | 35 pass, 2 fork tests skipped by default | `npm test` in `circuits/` |
 | contracts, local and on a testnet fork | 78 pass, 3 skipped | `forge test` |
 | our processor against TapeOut's mainnet `eval` and `step`, on a fork | 3 of 3 | `forge test --match-contract Conformance` |
-| site unit tests | 20 of 20 | `node --test` in `web/` |
+| site unit tests | 24 of 24 | `node --test` in `web/` |
 
 ### Formal verification
 
