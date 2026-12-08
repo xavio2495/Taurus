@@ -2,22 +2,67 @@
 
 // The right column: which token, its price, what the rule check found, and the figures.
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { CircleAlert, CircleCheck } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { parseAbi, type Address } from "viem";
+import { CircleAlert, CircleCheck, Info } from "lucide-react";
 import { CopyAddress, Crumbs, VerifiedOnChain } from "@/components/blocks";
 import { buttonVariants } from "@/components/ui/button";
 import { card } from "../../../circuits/checker/card.js";
 import type { check } from "../../../circuits/checker/check.js";
-import { EXPLORER } from "../deployments";
+import { client, factoryAbi } from "../chain";
+import { ADDRESSES, EXPLORER, LAUNCH } from "../deployments";
+import { short } from "../format";
 import type { Launch } from "../launches";
 import type { Metadata } from "../metadata";
 import { TokenImage } from "../token-image";
-import { Hint } from "../ui";
 
 const SOURCE = "https://github.com/xavio2495/Taurus/blob/main/contracts/src/LaunchToken.sol";
 type Rule = ReturnType<typeof check>;
 
-export function Side({ launch, meta, price, change, rule, warned, canChange, details }: {
+const bondAbi = parseAbi(["function claimsOf(uint256) view returns (uint256[])"]);
+
+function Row({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <dt className="flex items-center gap-1 text-muted-foreground">
+        {label}
+        {hint && <span title={hint}><Info aria-hidden="true" className="size-3.5" /><span className="sr-only">{hint}</span></span>}
+      </dt>
+      <dd className="min-w-0 truncate font-medium tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+/** What the token is made of, from the factory's record and the bond contract. */
+function TokenInfo({ launch, openedAt }: { launch: Launch; openedAt: number | undefined }) {
+  const [found, setFound] = useState<{ circuit: number; bonds: number }>();
+  useEffect(() => {
+    Promise.all([
+      client.readContract({ address: LAUNCH.LaunchFactory as Address, abi: factoryAbi, functionName: "getLaunch", args: [BigInt(launch.id)] }),
+      client.readContract({ address: LAUNCH.LaunchBond as Address, abi: bondAbi, functionName: "claimsOf", args: [BigInt(launch.id)] }),
+    ]).then(([record, claims]) => setFound({ circuit: Number(record.circuitId), bonds: claims.length }), () => {});
+  }, [launch.id]);
+  // a preset only by its circuit number: the name is ours, the rule card says what the circuit does
+  const preset = ADDRESSES.rulePresets.find((p) => p.circuitId === found?.circuit)?.name;
+
+  return (
+    <section aria-label="Token info" className="space-y-1.5">
+      <h2 className="text-sm font-semibold">Token info</h2>
+      <dl className="space-y-1.5 text-sm">
+        <Row label="Contract" value={<CopyAddress address={launch.token} label="contract address" />} />
+        <Row label="Creator" value={<a className="underline" href={EXPLORER + launch.launcher} target="_blank" rel="noopener noreferrer">{short(launch.launcher)}</a>} />
+        <Row label="Rule" value={!found ? "…" : preset ?? "Custom"} />
+        <Row label="Circuit" value={found ? `#${found.circuit}` : "…"} />
+        <Row label="Chain" value="X Layer testnet" />
+        <Row label="Bonds" value={found ? found.bonds : "…"} />
+        <Row label="Opened" value={openedAt ? new Date(openedAt * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Not open"} />
+      </dl>
+    </section>
+  );
+}
+
+export function Side({ launch, meta, price, change, rule, warned, canChange, details, openedAt }: {
+  openedAt: number | undefined;
   launch: Launch; meta: Metadata | null; price: string; change: { text: string; tone: string };
   rule: Rule | "error" | undefined; warned: string[]; canChange: boolean | null | undefined;
   details: [label: string, value: ReactNode, hint: string][];
@@ -67,12 +112,7 @@ export function Side({ launch, meta, price, change, rule, warned, canChange, det
       </section>
 
       <dl className="space-y-1.5 text-sm">
-        {details.map(([label, text, hint]) => (
-          <div key={label} className="flex items-center justify-between gap-2">
-            <dt className="flex items-center gap-1 text-muted-foreground">{label} <Hint label={`About ${label}`}>{hint}</Hint></dt>
-            <dd className="truncate font-medium tabular-nums">{text}</dd>
-          </div>
-        ))}
+        {details.map(([label, text, hint]) => <Row key={label} label={label} value={text} hint={hint} />)}
       </dl>
 
       {meta?.description && (
@@ -85,9 +125,12 @@ export function Side({ launch, meta, price, change, rule, warned, canChange, det
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <a className={buttonVariants({ variant: "outline" })} href={EXPLORER + launch.token} target="_blank" rel="noopener noreferrer">Explorer</a>
-        <a className={buttonVariants({ variant: "outline" })} href={SOURCE} target="_blank" rel="noopener noreferrer">Source</a>
+        {/* filled, so they read as buttons in both themes */}
+        <a className={buttonVariants({ variant: "secondary" })} href={EXPLORER + launch.token} target="_blank" rel="noopener noreferrer">Explorer</a>
+        <a className={buttonVariants({ variant: "secondary" })} href={SOURCE} target="_blank" rel="noopener noreferrer">Source</a>
       </div>
+
+      <TokenInfo launch={launch} openedAt={openedAt} />
     </div>
   );
 }

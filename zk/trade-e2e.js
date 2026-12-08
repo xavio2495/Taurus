@@ -172,6 +172,9 @@ for (const theme of ["light", "dark"]) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `no sideways scroll at ${width}`);
     await page.waitForFunction(() => !document.querySelector('form[aria-label="Order"] button[type="submit"]').disabled);
     await page.getByRole("img", { name: /^Price from/ }).waitFor();
+    // trade ages are figures, not placeholders, and the token's facts are listed
+    assert.match(await page.getByRole("region", { name: "Trades" }).innerText(), /\d+[smhd]/);
+    await page.getByRole("region", { name: "Token info" }).getByText(/#\d+/).waitFor();
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: `${SHOTS}/trade-${width}-${theme}.png` });
   }

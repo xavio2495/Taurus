@@ -112,6 +112,7 @@ function Market({ launch }: { launch: Launch }) {
   const [deep, setDeep] = useState<number>();
   const [time, setTime] = useState(0);
   const [volume, setVolume] = useState("");
+  const [head, setHead] = useState<{ head: number; headTime: number; blockSeconds: number }>();
   const [rule, setRule] = useState<Rule | "error">();
   const [canChange, setCanChange] = useState<boolean | null>();
   const [meta, setMeta] = useState<Metadata | null>(null);
@@ -131,14 +132,16 @@ function Market({ launch }: { launch: Launch }) {
     let alive = true;
     const read = async () => {
       const state = { address: ADDRESSES.StateView as Address, abi: stateAbi, args: [launch.poolId] } as const;
-      const [found, liquidity, [sqrt], pool] = await Promise.all([
+      const [found, liquidity, [sqrt], pool, block] = await Promise.all([
         current(launch),
         client.readContract({ ...state, functionName: "getLiquidity" }),
         client.readContract({ ...state, functionName: "getSlot0" }),
         client.readContract({ address: LAUNCH.RuleHook as Address, abi: hookAbi, functionName: "pools", args: [launch.poolId] }),
+        client.getBlock(),
       ]);
       if (!alive) return;
       setNow(found);
+      setHead({ head: Number(block.number), headTime: Number(block.timestamp), blockSeconds: 1 });
       setVolume(String(pool[2]));
       setDeep(depth(liquidity, sqrt, launch.tokenIs0, launch.quoteDecimals));
       setTime(Date.now() / 1000);
@@ -177,7 +180,8 @@ function Market({ launch }: { launch: Launch }) {
   const scanned = !!now && (tape.complete || tape.covered >= time - now.openedAt);
   const moved = now && scanned ? change(fills, now.price, time, 86_400) : null;
   const trades = past && past !== "error" ? past.history.trades : [];
-  const clock = tape.clock;
+  // the shared scan measures the block time; until it has, this page's own head block does (a block a second)
+  const clock = tape.clock ?? head;
   // until the shared scan knows the block times, a block counts as a second: the shape is right, the buckets close
   const at = (block: number) => (clock ? timeOf(block, clock) : block);
   const priced = trades.length ? trades.map((t) => ({ time: at(t.block), price: t.price, quote: t.quote })) : fills;
@@ -262,7 +266,7 @@ function Market({ launch }: { launch: Launch }) {
       </div>
 
       <Panel className="self-start max-lg:order-2">
-          <Side launch={launch} meta={meta} rule={rule} warned={warned} canChange={canChange} details={details}
+          <Side launch={launch} meta={meta} rule={rule} warned={warned} canChange={canChange} details={details} openedAt={now?.openedAt}
             price={now ? amount(now.price) : waiting}
             change={{ text: moved === null ? "—" : percent(moved), tone: tone(moved) }} />
       </Panel>
