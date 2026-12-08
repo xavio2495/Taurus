@@ -81,6 +81,26 @@ function pick(): Promise<Choice | null> {
   });
 }
 
+/** Whether the chosen wallet is on this chain; undefined until it has answered. */
+export function useOnChain(): boolean | undefined {
+  const [on, setOn] = useState<boolean>();
+  const account = useAccount();
+  useEffect(() => {
+    const eth = provider() as (EIP1193Provider & { on?: EIP1193Provider["on"] }) | undefined;
+    if (!account || !eth) return;
+    const take = (id: string) => setOn(Number(id) === CHAIN_ID);
+    const read = () => eth.request({ method: "eth_chainId" }).then(take, () => setOn(false));
+    read();
+    const unwatch = watchWallet(read);
+    eth.on?.("chainChanged", take);
+    return () => {
+      unwatch();
+      eth.removeListener?.("chainChanged", take);
+    };
+  }, [account]);
+  return account ? on : undefined;
+}
+
 /** Forget the chosen wallet, so the next action asks again. */
 export function forgetWallet() {
   localStorage.removeItem(STORED);
@@ -126,7 +146,6 @@ export async function connect() {
   if (!eth) throw new Error("No wallet connected.");
   const anyWallet = createWalletClient({ chain, transport: custom(eth) });
   const [account] = await anyWallet.requestAddresses();
-  changed();
   if ((await anyWallet.getChainId()) !== CHAIN_ID) {
     // 4902: the wallet has never heard of this chain
     await anyWallet.switchChain({ id: CHAIN_ID }).catch(async (e) => {
@@ -135,6 +154,7 @@ export async function connect() {
       await anyWallet.switchChain({ id: CHAIN_ID });
     });
   }
+  changed(); // the account and the chain are both settled now
   const wallet = createWalletClient({ account, chain, transport: custom(eth) });
   const write = wallet.writeContract;
   const writeContract = (async (args: Parameters<typeof write>[0]) => {

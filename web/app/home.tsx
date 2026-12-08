@@ -155,7 +155,7 @@ function Leaderboard({ rows }: { rows: Row[] }) {
                 {icon(r)}
                 <span className="min-w-0 flex-1">
                   <bdi className="block truncate text-sm font-semibold">{r.symbol}</bdi>
-                  <span className="block truncate text-muted-foreground">{volume(r)} {r.quoteSymbol} traded</span>
+                  <span className="block truncate text-muted-foreground">{amount(r.volume)} {r.quoteSymbol} traded</span>
                 </span>
                 <span className="text-right">
                   <span className="block">{r.now ? amount(r.now.price) : "—"}</span>

@@ -9,7 +9,7 @@ import { extname, join } from "node:path";
 import { chromium } from "playwright-core";
 import { createTestClient, http, parseAbi, parseEther, publicActions, walletActions } from "viem";
 
-export const RPC = "http://127.0.0.1:8546";
+export const RPC = process.env.FORK_RPC ?? "http://127.0.0.1:8546";
 export const SHOTS = process.env.SHOTS ?? `${homedir()}/.cache/taurus-tmp/shots`;
 export const deployments = (name) => JSON.parse(readFileSync(new URL(`../contracts/deployments/${name}.json`, import.meta.url)));
 
@@ -44,11 +44,8 @@ async function warm() {
   }
 }
 
-export async function start(me, limit = 330_000) {
-  // never hang: a wedged node or browser must end the run
-  setTimeout(() => { console.error("e2e timed out"); process.exit(1); }, limit).unref();
-  mkdirSync(SHOTS, { recursive: true });
-  await warm();
+/** The built site on a free port. */
+export function serve() {
   const site = new URL("./out", import.meta.url).pathname;
   const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
   const server = createServer((req, res) => {
@@ -58,6 +55,15 @@ export async function start(me, limit = 330_000) {
     if (!existsSync(file)) return res.writeHead(404).end();
     res.writeHead(200, { "content-type": types[extname(file)] ?? "text/plain" }).end(readFileSync(file));
   }).listen(0);
+  return server;
+}
+
+export async function start(me, limit = 330_000) {
+  // never hang: a wedged node or browser must end the run
+  setTimeout(() => { console.error("e2e timed out"); process.exit(1); }, limit).unref();
+  mkdirSync(SHOTS, { recursive: true });
+  await warm();
+  const server = serve();
 
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   const page = await browser.newPage({ viewport: { width: 900, height: 900 } });

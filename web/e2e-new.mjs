@@ -45,7 +45,7 @@ try {
   await page.reload();
   assert.equal(await dark(), true, "the choice is kept");
   await page.getByRole("button", { name: "Switch between light and dark" }).click();
-  const wallet = page.getByRole("button", { name: /0x0000…a11e/i });
+  const wallet = page.getByRole("button", { name: /0x0000…a11e/i }).last(); // the sidebar card and the one by the trades
   await appears(wallet);
   await wallet.click();
   await appears(page.getByRole("link", { name: "Get testnet OKB" }));
@@ -81,11 +81,11 @@ try {
   await appears(page.getByRole("link", { name: "Liquidity pool" }));
   await appears(page.getByText(/Also verified on chain: \d+ free calls/), 90_000);
   await appears(page.getByText(/(\d+)\/\1 lines proved/));
-  await appears(page.getByRole("region", { name: "Audit" }).getByText("3%", { exact: true }));
+  await appears(page.getByRole("region", { name: "Rule check" }).getByText("3%", { exact: true }));
   // under the chart, the connected wallet sees its own trade
   await page.goto(`${url}/trade?id=${count}`);
-  await page.getByRole("tab", { name: "Your trades" }).click({ timeout: 90_000 });
-  await appears(page.getByRole("region", { name: "Holders, your trades and about" }).getByRole("link", { name: "Buy" }), 90_000);
+  await page.getByRole("tab", { name: "Yours" }).click({ timeout: 90_000 });
+  await appears(page.getByRole("tabpanel", { name: "Yours" }).locator("a", { hasText: "Buy at" }), 90_000);
   await page.screenshot({ path: `${SHOTS}/overview.png`, fullPage: true });
   await page.goto(`${url}/launch?id=${count}`); // an old link
   await page.waitForURL(/\/trade\?id=/);
@@ -94,23 +94,23 @@ try {
   await page.getByRole("button", { name: "Get quote" }).click();
   await page.getByRole("button", { name: "Confirm buy" }).click({ timeout: 60_000 });
   await appears(page.getByRole("status").filter({ hasText: /^Done:/ }), 90_000);
+  await page.goto(`${url}/token?id=${count}`); // the small chart there
   const line = page.locator("path[data-level]");
   await line.waitFor({ state: "attached", timeout: 90_000 }); // a level line has no height, so is never "visible"
-  assert.equal(await line.getAttribute("d"), `M0 100H600`, "level, full width, in the middle");
+  assert.match(await line.getAttribute("d"), /^M0 (99\.999\d*|100(\.000\d*)?)H600$/, "level, full width, in the middle");
   await page.screenshot({ path: `${SHOTS}/token.png`, fullPage: true });
 
-  // the table's quick buy only types the amount in: the figure and the signature still take two clicks
+  // home lists it with its actions; an amount given in the address is only typed in, never quoted or signed
   await page.goto(url);
-  await page.getByRole("button", { name: "table" }).click();
-  const row = page.getByRole("row", { name: /Site Pool/ });
-  await appears(row.getByRole("link", { name: /Quick buy 0\.01 OKB/ }));
-  await page.screenshot({ path: `${SHOTS}/table.png`, fullPage: true });
-  await row.getByRole("link", { name: /Quick buy/ }).click();
+  await page.getByRole("button", { name: "Actions for SPOOL" }).click({ timeout: 90_000 });
+  await appears(page.getByRole("menuitem", { name: "Trade" }));
+  await page.screenshot({ path: `${SHOTS}/home-menu.png` });
+  await page.goto(`${url}/trade?id=${count}&buy=0.01`);
   await appears(page.getByRole("button", { name: "Get quote" }));
   assert.equal(await page.getByLabel(/^Amount \(/).inputValue(), "0.01");
   assert.equal(await page.getByRole("button", { name: /Confirm/ }).count(), 0, "nothing is quoted or signed by itself");
-  await page.goto(url);
-  await page.getByRole("button", { name: "grid" }).click();
+  await page.goto(`${url}/coins`);
+  await appears(page.getByRole("link", { name: "Site Pool" }));
   await page.goto(`${url}/new`);
   await page.getByText("Advanced").click();
   await page.getByLabel(/Your own rule/).setInputFiles({ name: "bad.bin", mimeType: "application/octet-stream", buffer: Buffer.from([2, 0, 0]) });

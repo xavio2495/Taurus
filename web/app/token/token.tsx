@@ -232,7 +232,7 @@ function Overview({ launch }: { launch: Launch }) {
               <Stat label="24h volume" hint="Traded in this pool over the last day" value={day === null ? "—" : `${amount(day)} ${launch.quoteSymbol}`} />
               <Stat label="Supply" hint="All the tokens there are" value={now ? amount(now.supply) : "—"} />
               <Stat label="Liquidity" hint="What it takes to move the price up 5%" value={now ? `${amount(now.depth)} ${launch.quoteSymbol}` : "—"} />
-              <Stat label="Rule phase" hint="Where the rule stands now" value={now && good ? `${now.state}, of ${rule.r.states.length}` : "—"} />
+              <Stat label="Rule phase" hint="Where the rule stands now" value={now && good && rule.r.states.includes(now.state) ? `${rule.r.states.indexOf(now.state) + 1} of ${rule.r.states.length}` : "—"} />
             </dl>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <a className={buttonVariants({ variant: "secondary", size: "lg" })} href={EXPLORER + launch.token} target="_blank" rel="noopener noreferrer">Explorer</a>

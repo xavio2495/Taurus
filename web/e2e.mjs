@@ -73,12 +73,12 @@ async function tradeRun(page, open) {
   const balance = await client.getBalance({ address: account.address });
   await trade("Buy", SPEND);
   await trade("Sell", "50%");
-  // both show under "Your trades", linking to the transactions just sent
-  await page.getByRole("tab", { name: "Your trades" }).click();
-  const mine = page.getByRole("region", { name: "Holders, your trades and about" });
+  // both show under "Yours", linking to the transactions just sent
+  await page.getByRole("tab", { name: "Yours" }).click();
+  const mine = page.getByRole("tabpanel", { name: "Yours" });
   for (const hash of [sent[0], sent[sent.length - 1]]) await mine.locator(`a[href$="${hash}"]`).waitFor({ timeout: 120_000 });
   await page.screenshot({ path: `${SHOTS}/your-trades.png`, fullPage: true });
-  console.log("both trades are listed under Your trades");
+  console.log("both trades are listed under Yours");
   console.log("spent", formatEther(balance - (await client.getBalance({ address: account.address }))), "OKB net, including gas");
 }
 

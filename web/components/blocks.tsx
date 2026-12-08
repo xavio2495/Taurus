@@ -10,7 +10,7 @@ import { verifyOnChain } from "../../circuits/checker/onchain.js";
 import { CHECK_RPCS } from "@/app/chain";
 import { ADDRESSES, LAUNCH } from "@/app/deployments";
 import { percent, short } from "@/app/format";
-import { connect, useAccount, within } from "@/app/launch/wallet";
+import { connect, useAccount, useOnChain, within } from "@/app/launch/wallet";
 
 /** A rounded card with a soft border. */
 export function Panel({ title, action, className = "", children }: { title?: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
@@ -105,11 +105,12 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
 /** The children only once a wallet is connected; until then, the step that connects it. */
 export function ConnectGate({ children, why = "Connect a wallet to continue." }: { children: (account: `0x${string}`) => ReactNode; why?: string }) {
   const account = useAccount();
+  const onChain = useOnChain();
   const [error, setError] = useState("");
-  if (account) return <>{children(account)}</>;
+  if (account && onChain) return <>{children(account)}</>;
   return (
     <Panel className="max-w-md">
-      <Empty action={<Button size="lg" onClick={() => { setError(""); connect().catch((e: Error) => setError(e.message.split("\n")[0])); }}>Connect wallet</Button>}>
+      <Empty action={<Button size="lg" onClick={() => { setError(""); connect().catch((e: Error) => setError(e.message.split("\n")[0])); }}>{account ? "Switch to X Layer testnet" : "Connect wallet"}</Button>}>
         {why}
       </Empty>
       {error && <p role="alert" className="text-center text-sm text-warn">{error}</p>}

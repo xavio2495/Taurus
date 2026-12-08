@@ -61,7 +61,8 @@ try {
   // quote, then someone moves the price past 5% before the confirmation
   await amount.fill("0.001");
   await page.getByRole("button", { name: "Get quote" }).click();
-  await appears(page.getByRole("region", { name: "Quote" }).getByText(/\(this token\)/));
+  await appears(page.getByRole("region", { name: "Quote" }));
+  await appears(page.getByRole("form", { name: "Order" }).getByText(/\(this token\)/)); // what you get is not passed off as the currency
   const key = { currency0: ZERO, currency1: token, fee: 0, tickSpacing: 60, hooks: RuleHook };
   await mined(await client.writeContract({
     account: whale, address: PoolSwapTest, abi, functionName: "swap", value: parseEther("100"),
