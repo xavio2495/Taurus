@@ -166,11 +166,11 @@ export function Coins() {
         <p className="py-8 text-muted-foreground">{empty[tab] ?? "No tokens yet. Create the first one."}</p>
       ) : view === "grid" ? (
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {shown.map((r) => (
+          {shown.map((r, i) => (
             <li key={r.id}>
               <Link href={`/launch?id=${r.id}`} className="block h-full border bg-card hover:border-foreground">
                 <div className="relative">
-                  <TokenImage src={r.image} token={r.token} symbol={r.symbol} className="aspect-square w-full border-0 border-b text-2xl" />
+                  <TokenImage src={r.image} token={r.token} symbol={r.symbol} className="aspect-square w-full border-0 border-b text-2xl" pixels={320} first={i < 2} />
                   <span className="absolute top-1.5 left-1.5"><Mark warnings={r.warnings} canChange={canChange} /></span>
                   {moves(r.fills.map((f) => f.price)) && (
                     // over a darkened foot of the picture, so it reads on any photo
@@ -217,7 +217,7 @@ export function Coins() {
               <TableRow key={r.id}>
                 <TableCell>
                   <Link href={`/launch?id=${r.id}`} className="flex items-center gap-2 hover:underline">
-                    <TokenImage src={r.image} token={r.token} symbol={r.symbol} className="size-8 text-xs" />
+                    <TokenImage src={r.image} token={r.token} symbol={r.symbol} className="size-8 text-xs" pixels={64} />
                     <span className="max-w-40 truncate font-semibold"><bdi>{r.name}</bdi></span>
                     <bdi className="text-muted-foreground">{r.symbol}</bdi>
                   </Link>

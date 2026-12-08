@@ -78,7 +78,7 @@ export function Page({ id, info, metadata, children }: {
   return (
     <>
       <header className="flex flex-wrap items-start gap-3">
-        <TokenImage src={metadata?.image} token={info.token} symbol={info.symbol} className="size-16" />
+        <TokenImage src={metadata?.image} token={info.token} symbol={info.symbol} className="size-16" first />
         {/* basis 0: the text stays beside the picture however long it gets */}
         <div className="min-w-0 flex-1 basis-0">
           <h1 className="text-xl font-bold break-words">
@@ -89,11 +89,11 @@ export function Page({ id, info, metadata, children }: {
           )}
           <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
             <button
-              type="button" className="underline"
+              type="button" className="min-h-6 min-w-6 underline"
               onClick={() => navigator.clipboard.writeText(info.token).then(() => setCopied(true), () => {})}
-              aria-label={`Copy the token address ${info.token}`}
             >
               {copied ? "Copied" : `${short(info.token)} ⧉`}
+              <span className="sr-only">, copy token address</span>
             </button>
             <span>by <a className="underline" href={EXPLORER + info.launcher} target="_blank" rel="noopener noreferrer">{short(info.launcher)}</a></span>
             {open && <span>opened {now ? span(time - now.openedAt) : "…"} ago</span>}
