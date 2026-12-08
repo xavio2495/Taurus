@@ -92,6 +92,8 @@ await page.getByRole("button", { name: "Get quote" }).click();
 await page.getByRole("button", { name: "Confirm sell" }).click();
 await order.getByRole("status").filter({ hasText: "Done" }).waitFor({ timeout: 30000 });
 assert.equal(await held(), 0n, "100% sells the whole balance");
+// the sale reaches the trades column even though the price is back where it started
+await page.getByRole("region", { name: "Trades" }).getByRole("link").nth(1).waitFor({ timeout: 60000 });
 assert.ok(await page.getByRole("link", { name: /^Audit: 0 warnings/ }).getAttribute("href") === `/token?id=${open}`);
 
 await page.setViewportSize({ width: 390, height: 844 });

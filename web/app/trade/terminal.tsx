@@ -33,6 +33,9 @@ const stateAbi = parseAbi([
   "function getLiquidity(bytes32) view returns (uint128)",
   "function getSlot0(bytes32) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
 ]);
+const hookAbi = parseAbi([
+  "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
+]);
 const tone = (n: number | null) => (n === null ? "" : n > 5e-5 ? "text-proved" : n < -5e-5 ? "text-warn" : "");
 
 export function Terminal() {
@@ -59,6 +62,7 @@ function Market({ launch }: { launch: Launch }) {
   const [now, setNow] = useState<Now | null>();
   const [deep, setDeep] = useState<number>();
   const [time, setTime] = useState(0);
+  const [volume, setVolume] = useState("");
   const [rule, setRule] = useState<Rule | "error">();
   const [canChange, setCanChange] = useState<boolean | null>();
   const [image, setImage] = useState<string>();
@@ -78,13 +82,15 @@ function Market({ launch }: { launch: Launch }) {
     let alive = true;
     const read = async () => {
       const state = { address: ADDRESSES.StateView as Address, abi: stateAbi, args: [launch.poolId] } as const;
-      const [found, liquidity, [sqrt]] = await Promise.all([
+      const [found, liquidity, [sqrt], pool] = await Promise.all([
         current(launch),
         client.readContract({ ...state, functionName: "getLiquidity" }),
         client.readContract({ ...state, functionName: "getSlot0" }),
+        client.readContract({ address: LAUNCH.RuleHook as Address, abi: hookAbi, functionName: "pools", args: [launch.poolId] }),
       ]);
       if (!alive) return;
       setNow(found);
+      setVolume(String(pool[2]));
       setDeep(depth(liquidity, sqrt, launch.tokenIs0, launch.quoteDecimals));
       setTime(Date.now() / 1000);
     };
@@ -97,8 +103,7 @@ function Market({ launch }: { launch: Launch }) {
     };
   }, [open, launch]);
 
-  // rescan when the price moves, which means somebody traded
-  const price = now?.price ?? 0;
+  // rescan when the pool's volume grows: every swap does that, and a round trip leaves the price where it was
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -113,7 +118,7 @@ function Market({ launch }: { launch: Launch }) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [open, price, launch]);
+  }, [open, volume, launch]);
 
   const fills = useMemo(
     () => (tape.clock ? tape.swaps.filter((s) => s.pool === launch.poolId).map((s) => fill(s, launch, tape.clock!)) : []),
