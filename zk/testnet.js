@@ -236,6 +236,8 @@ async function openPool(browser, { id, token, auction }) {
   // the native coin is currency0, so the pool quotes tokens per OKB
   const poolPrice = 1 / (Number(opened.sqrtPriceX96) / 2 ** 96) ** 2;
   console.log("clearing price", Number(price * TICK) / Number(LAUNCH_LOT), "OKB per token; pool opened at", poolPrice);
+  // other runs sweep the bidder keys, so the one that claims is topped up first
+  await fund([bidderKeys()[0]], "0.001");
   const page = await sitePage(browser, auction, bidderKeys()[0]);
   await claimOnSite(page);
   await page.screenshot({ path: `${shots}journey.png`, fullPage: true });
@@ -321,10 +323,10 @@ async function finish() {
   const launched = JSON.parse(readFileSync(STALL));
   if ((await client.getBlock()).timestamp < BigInt(launched.revealEnd)) throw new Error("the reveal window is still open");
   const stranger = kept("stranger.key");
-  await fund([privateKeyToAccount(stranger)], "0.0001");
+  await fund([privateKeyToAccount(stranger)], "0.001");
   const clone = mkdtempSync(`${process.env.TMPDIR ?? `${homedir()}/.cache/taurus-tmp`}/stranger-`);
   execFileSync("git", ["clone", "-q", "--depth", "1", "https://github.com/xavio2495/Taurus", clone]);
-  const out = execFileSync(`${clone}/zk/settle-stalled.sh`, [launched.auction], { env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, KEY: stranger }, stdio: ["ignore", "pipe", "inherit"] }).toString();
+  const out = execFileSync(`${clone}/zk/settle-stalled.sh`, [launched.auction], { env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, RPC, KEY: stranger }, stdio: ["ignore", "pipe", "inherit"] }).toString();
   link("settle-by-stranger", JSON.parse(out.trim().split("\n").at(-1)).hash);
   rmSync(clone, { recursive: true, force: true });
   await openPool(await chromium.launch({ executablePath: process.env.CHROMIUM }), launched);
@@ -335,7 +337,7 @@ async function sell(token) {
   const d = deployments();
   const factory = factoryAddress();
   const [seller] = bidderKeys();
-  await fund([seller], "0.00005"); // for gas
+  await fund([seller], "0.001"); // for gas
   const amount = 1000n * 10n ** 18n;
   const hook = await client.readContract({ address: factory, abi: factoryAbi, functionName: "hook" });
   await send("approve", seller, { address: token, abi: tokenAbi, functionName: "approve", args: [d.PoolSwapTest, amount] });
@@ -355,10 +357,12 @@ async function sweep() {
   for (const name of ["bidder0.key", "bidder1.key", "bidder2.key", "stranger.key"]) {
     const b = privateKeyToAccount(kept(name));
     // read the balance again on each try: another node may not have seen the claim or the gas yet
+    // a leftover that stays behind is not worth failing a finished run over
     await retry(async () => {
-      const value = (await client.getBalance({ address: b.address })) - parseEther("0.000002");
+      const margin = parseEther("0.000002") + 42_000n * (await client.getGasPrice());
+      const value = (await client.getBalance({ address: b.address })) - margin;
       if (value > 0n) await wait(await walletFor(b).sendTransaction({ to: deployer.address, value }));
-    });
+    }).catch((e) => console.log(`left in ${b.address}: ${e.shortMessage ?? e.message}`));
   }
 }
 
