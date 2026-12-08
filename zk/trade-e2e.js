@@ -143,16 +143,39 @@ await page.getByText("could not be checked, so nothing new is offered").waitFor(
 assert.equal(await page.getByRole("button", { name: "Commit bid" }).count(), 0);
 await page.unroute(`${RPC}/**`);
 
-// dragging the slider must not open the wallet
+// opening the page asks the wallet for nothing
 const fresh = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await fresh.addInitScript(() => {
   window.asked = 0;
   window.ethereum = { request: async ({ method }) => { if (method === "eth_requestAccounts") window.asked++; return method === "eth_chainId" ? "0x7a0" : []; }, on() {}, removeListener() {} };
 });
 await fresh.goto(url + open);
-await fresh.getByLabel("Share of balance").fill("50", { timeout: 60000 });
+await fresh.getByRole("form", { name: "Order" }).waitFor({ timeout: 60000 });
 await fresh.waitForTimeout(1000);
 assert.equal(await fresh.evaluate(() => window.asked), 0);
+
+// the page as the user sees it, both widths and both themes, with a quote on screen
+for (const theme of ["light", "dark"]) {
+  for (const [width, height] of [[1440, 900], [2560, 1440]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(url + open);
+    await page.evaluate((t) => localStorage.setItem("theme", t), theme);
+    await page.reload();
+    await page.getByRole("form", { name: "Order" }).waitFor({ timeout: 60000 });
+    await page.getByLabel(/Amount \(/).fill("0.001");
+    await page.getByRole("button", { name: "Get quote" }).click();
+    await page.getByRole("region", { name: "Quote" }).waitFor();
+    await page.getByText(/All \d+ lines proved/).waitFor();
+    await page.getByText(/Also verified on chain/).waitFor({ timeout: 90000 });
+    assert.match(await page.getByRole("region", { name: "Quote" }).innerText(), /Rule fee\s+\d/);
+    await page.getByRole("region", { name: "Trades" }).getByRole("link").nth(1).waitFor({ timeout: 60000 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `no sideways scroll at ${width}`);
+    await page.waitForFunction(() => !document.querySelector('form[aria-label="Order"] button[type="submit"]').disabled);
+    await page.getByRole("img", { name: /^Price from/ }).waitFor();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: `${SHOTS}/trade-${width}-${theme}.png` });
+  }
+}
 assert.deepEqual(problems, []);
 console.log("trade e2e ok", SHOTS);
 await browser.close();

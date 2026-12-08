@@ -1,17 +1,19 @@
 "use client";
 
-// The order panel: amount by typing, slider or chips; the first press quotes, the second signs exactly that.
+// The trade card, as a converter: what you pay above, what you get below. The first press quotes, the second
+// signs exactly that.
 import { useRef, useState } from "react";
-import { formatUnits, parseUnits, type Address } from "viem";
+import { formatUnits, parseAbi, parseUnits, type Address } from "viem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FEE_BPS, encode } from "../../../circuits/rules/schema.js";
 import { client, tokenAbi } from "../chain";
 import { ADDRESSES, LAUNCH } from "../deployments";
 import { amount as compact } from "../format";
 import type { Launch } from "../launches";
 import { readPrice, simulate, worse } from "../launch/quote";
 import { routerAbi, ruleDenied } from "../launch/swap";
-import { connect, margin, provider, retry } from "../launch/wallet";
+import { connect, margin, retry, useAccount } from "../launch/wallet";
 import { Warnings } from "./warnings";
 import { inText } from "../text";
 
@@ -23,7 +25,28 @@ const router = ADDRESSES.PoolSwapTest as Address;
 
 /** the price moved past the tolerance between the quote and the signature */
 class Moved extends Error {}
-type Quote = { order: string; sqrtPrice: bigint; paid: bigint; got: bigint };
+type Quote = { order: string; sqrtPrice: bigint; paid: bigint; got: bigint; fee?: number };
+
+const stepAbi = parseAbi(["function step(uint256, bytes, bytes) view returns (bytes, bytes)"]);
+const poolsAbi = parseAbi([
+  "function pools(bytes32) view returns (uint256 circuitId, uint256 supply, uint256 volume, address launcher, uint64 openedAt, uint8 state, bool tokenIs0)",
+]);
+const hex = (n: number) => `0x${n.toString(16).padStart(2, "0")}` as const;
+
+/** The fee in basis points the rule's circuit picks for a swap of `tokens`, asked of the processor itself. */
+async function ruleFee(poolId: `0x${string}`, buy: boolean, tokens: bigint) {
+  const [pool, block] = await Promise.all([
+    client.readContract({ address: hook, abi: poolsAbi, functionName: "pools", args: [poolId] }),
+    client.getBlock(),
+  ]);
+  const [circuitId, supply, volume, , openedAt, state] = pool;
+  const x = encode({ isSell: !buy, amount: tokens, age: Number(block.timestamp - openedAt), volume, supply });
+  const [, out] = await client.readContract({
+    address: ADDRESSES.Processor as Address, abi: stepAbi, functionName: "step",
+    args: [circuitId, hex(state), `0x${[x, x >> 8, x >> 16].map((v) => hex(v & 255).slice(2)).join("")}`],
+  });
+  return FEE_BPS[(parseInt(out.slice(2, 4), 16) >> 1) & 7];
+}
 
 export function Order({ launch, warned }: { launch: Launch; warned: string[] }) {
   const [buy, setBuy] = useState(true);
@@ -33,6 +56,7 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
   // the balance last read, for one side and account; `asked` numbers the reads so a late answer is dropped
   const held = useRef<{ key: string; balance: bigint }>(undefined);
   const asked = useRef(0);
+  const account = useAccount();
   const [quoted, setQuoted] = useState<Quote>();
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -51,17 +75,12 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
     setError("");
   };
 
-  // A share of what the wallet holds of the side being spent. Only a click may open the wallet: dragging the
-  // slider uses an account that is already connected.
-  async function take(percent: number, mayConnect: boolean) {
+  // a share of what the wallet holds of the side being spent
+  async function take(percent: number) {
     setShare(percent);
     const turn = ++asked.current;
     try {
-      let owner = ((await provider()?.request({ method: "eth_accounts" })) as Address[] | undefined)?.[0];
-      if (!owner) {
-        if (!mayConnect) return;
-        owner = (await connect()).account.address;
-      }
+      const owner = account ?? (await connect()).account.address;
       const key = `${spend.address}:${owner}`;
       let balance = held.current?.key === key ? held.current.balance : undefined;
       if (balance === undefined) {
@@ -93,7 +112,9 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
       if (!shown) {
         const sqrtPrice = await readPrice(launch.poolId);
         const { paid, got } = await simulate(order, sqrtPrice);
-        return setQuoted({ order: key, sqrtPrice, paid, got });
+        // the fee line is a convenience: a quote stands without it
+        const fee = await ruleFee(launch.poolId, buy, buy ? got : paid).catch(() => undefined);
+        return setQuoted({ order: key, sqrtPrice, paid, got, fee });
       }
 
       // the price limit is the shown quote's, so the pool cannot fill far from what was on screen
@@ -150,12 +171,20 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
     wanted = parseUnits(text || "0", spend.decimals);
   } catch {}
 
+  const entry = shown && shown.paid > BigInt(0) && shown.got > BigInt(0)
+    ? Number(formatUnits(buy ? shown.paid : shown.got, theirs.decimals)) / Number(formatUnits(buy ? shown.got : shown.paid, mine.decimals))
+    : undefined;
+  const chip = (symbol: string) => <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs font-semibold"><bdi>{symbol}</bdi></span>;
+  const row = (label: string, value: string) => (
+    <p className="flex justify-between gap-2 text-sm"><span className="text-muted-foreground">{label}</span><span className="tabular-nums">{value}</span></p>
+  );
+
   return (
     <form aria-label="Order" className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(); }}>
-      <fieldset className="grid grid-cols-2 border">
+      <fieldset className="grid grid-cols-2 rounded-lg bg-muted p-1">
         <legend className="sr-only">Direction</legend>
         {[true, false].map((side) => (
-          <label key={String(side)} className={`relative py-2 text-center font-semibold ${buy === side ? (side ? "bg-proved text-background" : "bg-warn text-background") : "text-muted-foreground"}`}>
+          <label key={String(side)} className={`relative rounded-md py-1.5 text-center text-sm font-semibold ${buy === side ? `bg-background ${side ? "text-proved" : "text-warn"}` : "text-muted-foreground"}`}>
             <input type="radio" name="side" className="absolute inset-0 cursor-pointer opacity-0" checked={buy === side}
               onChange={() => change(() => { asked.current++; setBuy(side); setText(""); setShare(0); })} />
             {side ? "Buy" : "Sell"}
@@ -165,32 +194,36 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
 
       <Warnings lines={warned} before="trade" />
 
-      <label className="block text-xs text-muted-foreground">
-        Amount (<bdi>{spend.symbol}</bdi>)
-        <Input className="mt-1 text-right text-base tabular-nums text-foreground" inputMode="decimal" required value={text}
-          onChange={(e) => change(() => { asked.current++; setText(e.target.value); setShare(0); })} />
-      </label>
-      <input type="range" min={0} max={100} step={5} value={share} aria-label="Share of balance" aria-valuetext={`${share}%`}
-        className="w-full accent-primary" onChange={(e) => take(Number(e.target.value), false)} />
+      <div className="space-y-2">
+        <div className="flex items-center gap-2 rounded-lg border p-2">
+          <Input className="border-0 bg-transparent text-lg tabular-nums shadow-none dark:bg-transparent" inputMode="decimal" required placeholder="0" value={text}
+            aria-label={`Amount (${spend.symbol})`} onChange={(e) => change(() => { asked.current++; setText(e.target.value); setShare(0); })} />
+          {chip(spend.symbol)}
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border p-2">
+          <output aria-label={`You get (${get.symbol})`} className="min-w-0 grow truncate px-3 text-lg tabular-nums">
+            {shown ? compact(Number(formatUnits(shown.got, get.decimals))) : <span className="text-muted-foreground">0</span>}
+          </output>
+          {chip(get.symbol)}
+        </div>
+      </div>
       <div className="grid grid-cols-4 gap-1">
         {[25, 50, 75, 100].map((p) => (
-          <Button key={p} type="button" variant={share === p ? "secondary" : "outline"} size="sm" disabled={busy} onClick={() => take(p, true)}>{p}%</Button>
+          <Button key={p} type="button" variant="outline" size="sm" aria-pressed={share === p} disabled={busy} onClick={() => take(p)}>{p}%</Button>
         ))}
       </div>
 
-      {shown && (
-        <div role="region" aria-label="Quote" className="border p-2 text-sm tabular-nums">
-          <p className="flex justify-between gap-2"><span className="text-muted-foreground">You get about</span> <strong>{money(shown.got, get)}</strong></p>
-          <p className="flex justify-between gap-2"><span className="text-muted-foreground">You pay</span> <span>{money(shown.paid, spend)}</span></p>
-          {shown.paid < wanted && (
-            <p className="mt-1 font-medium text-warn">Partial fill: only {money(shown.paid, spend)} of {money(wanted, spend)} would be spent, because the price limit stops there.</p>
-          )}
-        </div>
-      )}
+      <div role={shown ? "region" : undefined} aria-label={shown ? "Quote" : undefined} className="space-y-1">
+        {row("Entry price", entry ? `${compact(entry)} ${theirs.symbol}` : "—")}
+        {row("Rule fee", shown?.fee === undefined ? "—" : `${shown.fee / 100}%`)}
+        {shown && shown.paid < wanted && (
+          <p className="text-sm font-medium text-warn">Partial fill: only {money(shown.paid, spend)} of {money(wanted, spend)} would be spent, because the price limit stops there.</p>
+        )}
+      </div>
       <Button type="submit" size="lg" className="w-full" disabled={busy || !text}>
         {shown ? `Confirm ${buy ? "buy" : "sell"}` : "Get quote"}
       </Button>
-      <p className="text-xs text-muted-foreground">Rule fee included. Refused if the price moves over 5% from the quote.</p>
+      <p className="text-xs text-muted-foreground">Refused if the price moves over 5% from the quote.</p>
       {error && <p role="alert" className="break-words text-sm text-warn">{error}</p>}
       {note && <p role="status" className="break-words text-sm">{note}</p>}
     </form>
