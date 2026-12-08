@@ -18,8 +18,8 @@ export function ThemeToggle() {
   return (
     <Button size="icon-lg" variant="ghost" aria-label="Switch between light and dark" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
       {/* both are rendered and CSS picks one, so the server and the browser agree */}
-      <Moon className="dark:hidden" />
-      <Sun className="hidden dark:block" />
+      <Moon className="text-primary dark:hidden" />
+      <Sun className="hidden text-primary dark:block" />
     </Button>
   );
 }

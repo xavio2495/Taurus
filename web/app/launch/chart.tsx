@@ -2,7 +2,7 @@ import { amount } from "../format";
 import { candles, type Point } from "./candles";
 
 const WIDTH = 600;
-const tone = (change: number) => (change > 5e-5 ? "text-proved" : change < -5e-5 ? "text-warn" : "text-foreground");
+const tone = (change: number) => (change > 5e-5 ? "text-proved" : change < -5e-5 ? "text-warn" : "text-primary");
 
 /**
  * From the first trade to now, always filled: candles when there are at least three, otherwise a step line
@@ -32,7 +32,7 @@ export function Chart({ points, now, seconds, scale, unit }: { points: Point[]; 
         <svg viewBox={`0 0 ${WIDTH} 200`} preserveAspectRatio="none" className="h-72 w-full" role="img"
           aria-label={`${points.length} trades, from ${amount(first * scale)} to ${amount(last * scale)} ${unit}`}>
           {level ? (
-            <path data-level={y(last).toFixed(1)} d={`M0 ${y(last)}H${WIDTH}`} className="text-foreground" stroke="currentColor" strokeWidth="2" fill="none" vectorEffect="non-scaling-stroke" />
+            <path data-level={y(last).toFixed(1)} d={`M0 ${y(last)}H${WIDTH}`} className="text-primary" stroke="currentColor" strokeWidth="2" fill="none" vectorEffect="non-scaling-stroke" />
           ) : buckets.length < 3 ? (
             <path d={step} className={tone(last / first - 1)} stroke="currentColor" strokeWidth="2" fill="none" vectorEffect="non-scaling-stroke" />
           ) : (
