@@ -242,7 +242,7 @@ function Overview({ launch }: { launch: Launch }) {
                       </a>
                       <span>{h.tokens / total < 0.0001 ? "<0.01%" : percent(h.tokens / total).replace("+", "")}</span>
                     </p>
-                    <span className="block h-1 bg-muted"><span className="block h-1 bg-primary" style={{ width: `${(h.tokens / total) * 100}%` }} /></span>
+                    <span className="block h-1 bg-muted"><span className="block h-1 bg-link" style={{ width: `${(h.tokens / total) * 100}%` }} /></span>
                   </li>
                 ))}
               </ul>

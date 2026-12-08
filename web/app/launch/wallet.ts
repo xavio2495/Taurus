@@ -1,6 +1,7 @@
 import { createWalletClient, custom, defineChain, type Abi, type Address, type EIP1193Provider } from "viem";
 import { client } from "../chain";
 import { CHAIN_ID } from "../deployments";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 const EXPLORER_TX = "https://web3.okx.com/explorer/x-layer-testnet/tx/";
@@ -13,7 +14,104 @@ const chain = defineChain({
   blockExplorers: { default: { name: "OKX Explorer", url: "https://web3.okx.com/explorer/x-layer-testnet" } },
 });
 
-export const provider = () => (window as unknown as { ethereum?: EIP1193Provider }).ethereum;
+export const OKX = "com.okex.wallet";
+export type Choice = { id: string; name: string; icon?: string; preferred: boolean; provider: EIP1193Provider };
+type Announced = { info: { name?: unknown; icon?: unknown; rdns?: unknown; uuid?: unknown }; provider: EIP1193Provider };
+type Injected = { ethereum?: EIP1193Provider; okxwallet?: EIP1193Provider };
+
+const announced = new Map<string, Choice>();
+const STORED = "taurus:wallet";
+
+if (typeof window !== "undefined") {
+  window.addEventListener("eip6963:announceProvider", (event) => {
+    const { info, provider: found } = (event as CustomEvent<Announced>).detail ?? {};
+    if (!found || typeof info?.rdns !== "string") return;
+    // the name and icon are whatever the extension says: shown, never trusted
+    const icon = typeof info.icon === "string" && /^(data:image\/|https:\/\/)/.test(info.icon) ? info.icon : undefined;
+    const name = typeof info.name === "string" ? Array.from(info.name.replace(/[\p{Cc}\p{Cf}]/gu, "")).slice(0, 32).join("") : "";
+    announced.set(info.rdns, { id: info.rdns, name: name || "Wallet", icon, preferred: info.rdns === OKX, provider: found });
+  });
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+}
+
+/** The wallets in this browser: OKX first. `window.ethereum` counts only when nothing announces itself. */
+export function choices(): Choice[] {
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+  const { ethereum, okxwallet } = window as unknown as Injected;
+  const list = [...announced.values()];
+  if (okxwallet && !announced.has(OKX)) list.push({ id: OKX, name: "OKX Wallet", preferred: true, provider: okxwallet });
+  if (!list.length && ethereum) list.push({ id: "injected", name: "Browser wallet", preferred: false, provider: ethereum });
+  return list.sort((a, b) => Number(b.preferred) - Number(a.preferred));
+}
+
+/** The chosen wallet, if one was chosen (or there is nothing to choose between and nothing announced). */
+export function provider(): EIP1193Provider | undefined {
+  if (typeof window === "undefined") return undefined;
+  const found = choices();
+  const stored = localStorage.getItem(STORED);
+  return found.find((c) => c.id === stored)?.provider ?? (found.length === 1 && found[0].id === "injected" ? found[0].provider : undefined);
+}
+
+// the picker, drawn by <WalletPicker/>, asked for from anywhere
+type Pick = { choices: Choice[]; done: (c: Choice | null) => void };
+let asking: Pick | null = null;
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach((w) => w());
+export const watchWallet = (watcher: () => void) => {
+  watchers.add(watcher);
+  return () => {
+    watchers.delete(watcher);
+  };
+};
+export const pickRequest = () => asking;
+
+function pick(): Promise<Choice | null> {
+  return new Promise((resolve) => {
+    asking?.done(null);
+    asking = {
+      choices: choices(),
+      done: (c) => {
+        asking = null;
+        if (c) localStorage.setItem(STORED, c.id);
+        changed();
+        resolve(c);
+      },
+    };
+    changed();
+  });
+}
+
+/** Forget the chosen wallet, so the next action asks again. */
+export function forgetWallet() {
+  localStorage.removeItem(STORED);
+  changed();
+}
+
+/** The connected address, kept current. Never asks the wallet for permission. */
+export function useAccount(): Address | undefined {
+  const [account, setAccount] = useState<Address>();
+  useEffect(() => {
+    let stop = () => {};
+    const attach = () => {
+      stop();
+      const eth = provider() as (EIP1193Provider & { on?: EIP1193Provider["on"] }) | undefined;
+      if (!eth) return setAccount(undefined);
+      const take = (list: readonly Address[]) => setAccount(list[0]);
+      eth.request({ method: "eth_accounts" }).then(take, () => {});
+      eth.on?.("accountsChanged", take);
+      stop = () => eth.removeListener?.("accountsChanged", take);
+    };
+    // wallets announce a moment after the page starts
+    const timer = setTimeout(attach, 100);
+    const unwatch = watchWallet(attach);
+    return () => {
+      clearTimeout(timer);
+      unwatch();
+      stop();
+    };
+  }, []);
+  return account;
+}
 
 // what a toast calls each transaction
 const LABELS: Record<string, string> = {
@@ -23,10 +121,12 @@ const LABELS: Record<string, string> = {
 
 /** The connected wallet, on testnet (added to the wallet if it does not know it). Its writes show toasts. */
 export async function connect() {
-  const eth = provider();
-  if (!eth) throw new Error("No wallet found in this browser.");
+  // a wallet already chosen is used; otherwise the picker asks, and says what to install if there is none
+  const eth = provider() ?? (await pick())?.provider;
+  if (!eth) throw new Error("No wallet connected.");
   const anyWallet = createWalletClient({ chain, transport: custom(eth) });
   const [account] = await anyWallet.requestAddresses();
+  changed();
   if ((await anyWallet.getChainId()) !== CHAIN_ID) {
     // 4902: the wallet has never heard of this chain
     await anyWallet.switchChain({ id: CHAIN_ID }).catch(async (e) => {

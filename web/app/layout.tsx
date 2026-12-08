@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans } from "next/font/google";
-import { Header } from "./brand";
-import { Footer } from "./footer";
+import { Shell } from "@/components/shell";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { Theme } from "./theme";
@@ -18,11 +17,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   // the theme class is set by a script before React runs, hence suppressHydrationWarning
   return (
     <html lang="en" className={`${sans.variable} h-full antialiased`} suppressHydrationWarning>
-      <body className="flex min-h-screen flex-col">
+      <body className="min-h-screen">
         <Theme>
-          <Header />
-          {children}
-          <Footer />
+          <Shell>{children}</Shell>
           <Toaster />
         </Theme>
       </body>

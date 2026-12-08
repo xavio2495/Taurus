@@ -335,7 +335,7 @@ export function NewLaunch() {
       </fieldset>
 
       <label className="flex items-center gap-2">
-        <input type="checkbox" className="size-4 accent-primary" checked={withAuction} onChange={(e) => { setWithAuction(e.target.checked); const form = e.target.form!; setTimeout(() => describe(form)); }} />
+        <input type="checkbox" className="size-4 accent-link" checked={withAuction} onChange={(e) => { setWithAuction(e.target.checked); const form = e.target.form!; setTimeout(() => describe(form)); }} />
         Start with a sealed auction: everyone pays one price
       </label>
       {withAuction ? (

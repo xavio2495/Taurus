@@ -1,7 +1,7 @@
 // Small visual pieces used where a sentence would otherwise go.
 
 /** A share of a whole as a ring, with the figures inside. */
-export function Ring({ value, max, label, tone = "text-primary", size = 40 }: { value: number; max: number; label: string; tone?: string; size?: number }) {
+export function Ring({ value, max, label, tone = "text-link", size = 40 }: { value: number; max: number; label: string; tone?: string; size?: number }) {
   const share = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
   const around = 2 * Math.PI * 16;
   return (

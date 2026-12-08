@@ -35,7 +35,7 @@ export default function About() {
           const I = Icon as typeof Gavel;
           return (
             <li key={head as string} className="border p-4">
-              <I aria-hidden="true" className="size-8 text-primary" />
+              <I aria-hidden="true" className="size-8 text-link" />
               <h2 className="mt-2 font-semibold">{head as string}</h2>
               <p className="text-sm text-muted-foreground">{line as string}</p>
             </li>

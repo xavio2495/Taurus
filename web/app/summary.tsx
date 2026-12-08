@@ -52,7 +52,7 @@ export function Summary({ rows, hours, now }: { rows: Row[]; hours: number[] | n
         ) : (
           <p className="text-lg font-semibold tabular-nums">{amount(total)} OKB</p>
         )}
-        <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="mt-1 h-14 w-full text-primary" role="img"
+        <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="mt-1 h-14 w-full text-link" role="img"
           aria-label={hours ? `Volume by hour over the last day, ${amount(total)} OKB in all` : "Volume still being read"}>
           {area && <path d={area} fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
           <line x1="0" x2="100" y1="39.5" y2="39.5" stroke="var(--border)" vectorEffect="non-scaling-stroke" />

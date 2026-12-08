@@ -33,7 +33,7 @@ export function Ticker() {
     const f = fill(s, launch, clock!);
     return (
       <li key={`${s.tx}${s.block}`} className="shrink-0">
-        <Link href={`/trade?id=${launch.id}`} className={`${f.buy ? "text-proved" : "text-warn"} hover:underline`}>
+        <Link href={`/trade?id=${launch.id}`} className={`block rounded-full border px-3 py-1 ${f.buy ? "text-proved" : "text-warn"} hover:bg-muted`}>
           {senders.has(s.tx) ? short(senders.get(s.tx)!) : "Someone"} {f.buy ? "bought" : "sold"} {amount(f.tokens)} <bdi>{inText(launch.symbol)}</bdi> for{" "}
           {amount(f.quote)} {launch.quoteSymbol}
         </Link>
@@ -42,15 +42,15 @@ export function Ticker() {
   });
 
   return (
-    <div className="ticker h-8 overflow-hidden border-b text-xs" aria-label="Recent trades">
+    <div className="ticker h-8 overflow-hidden text-xs" aria-label="Recent trades">
       {items.length ? (
         // two copies, so the loop has no gap; the second is for the eye only
         <div className="ticker-track flex w-max">
-          <ul className="flex gap-6 px-3 py-2 whitespace-nowrap">{items}</ul>
-          <ul className="flex gap-6 px-3 py-2 whitespace-nowrap" aria-hidden="true" inert>{items}</ul>
+          <ul className="flex gap-2 pr-2 whitespace-nowrap">{items}</ul>
+          <ul className="flex gap-2 pr-2 whitespace-nowrap" aria-hidden="true" inert>{items}</ul>
         </div>
       ) : (
-        <p className="px-4 py-2 text-muted-foreground">Recent trades show here.</p>
+        <p className="py-1.5 text-muted-foreground">Recent trades show here.</p>
       )}
     </div>
   );

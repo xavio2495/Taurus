@@ -41,7 +41,7 @@ function Range({ prices, price }: { prices: number[]; price?: number }) {
   const at = high === low ? 0.5 : (price - low) / (high - low);
   return (
     <span className="relative block h-1 w-20 bg-muted" role="img" aria-label={`Low ${amount(low)}, now ${amount(price)}, high ${amount(high)}`} title={`${amount(low)} to ${amount(high)}`}>
-      <span className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 bg-primary" style={{ left: `${at * 100}%` }} />
+      <span className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 bg-link" style={{ left: `${at * 100}%` }} />
     </span>
   );
 }
@@ -181,7 +181,7 @@ export function Coins() {
           ))}
         </div>
         <label className="flex items-center gap-1 text-xs text-muted-foreground">
-          <input type="checkbox" className="accent-primary" checked={showTests}
+          <input type="checkbox" className="accent-link" checked={showTests}
             onChange={(e) => { setShowTests(e.target.checked); localStorage.setItem("taurus:tests", e.target.checked ? "1" : "0"); }} />
           Show test launches
         </label>

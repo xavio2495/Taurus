@@ -143,7 +143,7 @@ export function Bonds({ launchId, circuitId, r }: { launchId: bigint; circuitId:
             return (
               <li key={b.id} className="flex gap-3">
                 <Ring
-                  value={open ? b.end - now : 0} max={86_400} tone={found ? "text-warn" : "text-primary"}
+                  value={open ? b.end - now : 0} max={86_400} tone={found ? "text-warn" : "text-link"}
                   label={b.closed ? "Closed: the bond was taken or returned" : open ? `Refutable until ${when}` : `The window ended ${when}`}
                 />
                 <div className="min-w-0">
