@@ -223,7 +223,7 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
       <Button type="submit" size="lg" className="w-full" disabled={busy || !text}>
         {shown ? `Confirm ${buy ? "buy" : "sell"}` : "Get quote"}
       </Button>
-      <p className="text-xs text-muted-foreground">Refused if the price moves over 5% from the quote.</p>
+      <p className="text-xs text-muted-foreground">Filled within 5% of your quote.</p>
       {error && <p role="alert" className="break-words text-sm text-warn">{error}</p>}
       {note && <p role="status" className="break-words text-sm">{note}</p>}
     </form>

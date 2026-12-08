@@ -34,10 +34,10 @@ const EXPLORER_TX = "https://web3.okx.com/explorer/x-layer-testnet/tx/";
 const PHASES = {
   commit: { title: "Bidding is open", text: "Bids are sealed: only your deposit is public.", deadline: "commitEnd", until: "Closes in" },
   proving: { title: "Bidding is closed", text: "Waiting for the prover to publish the result and its proof.", deadline: "proveEnd", until: "Proof due in" },
-  reveal: { title: "Reveal your bid now", text: "No proof arrived. A bid that stays unrevealed loses part of its deposit.", deadline: "revealEnd", until: "Reveals close in" },
-  "open-settlement": { title: "Anyone can settle", text: "Reveals are closed. The result can now be proved from the revealed bids.", deadline: "voidAt", until: "Void in" },
+  reveal: { title: "Reveal your bid now", text: "Reveal here and anyone can settle. Revealing keeps your full unspent deposit.", deadline: "revealEnd", until: "Reveals close in" },
+  "open-settlement": { title: "Anyone can settle", text: "Anyone can now prove the result from the revealed bids and settle.", deadline: "voidAt", until: "Void in" },
   settled: { title: "Sold", text: "Claim your tokens and the unspent deposit.", deadline: null, until: "" },
-  void: { title: "Auction void", text: "Nobody settled in time. Claim your deposit; bids never revealed lose part of it.", deadline: null, until: "" },
+  void: { title: "Auction void", text: "Claim your deposit: a revealed bid gets all of it back.", deadline: null, until: "" },
 } as const;
 
 type Unit = { symbol: string; decimals: number };
@@ -316,7 +316,7 @@ export function Auction({ auction, compact, noNewBids }: {
           if (deposit > MAX_DEPOSIT_TICKS) throw new Error(`The largest deposit is ${money(BigInt(MAX_DEPOSIT_TICKS))}.`);
           const opening = newOpening(c.account, price, lots);
           await commitBid(c, address, opening, BigInt(deposit) * config.tick, localStorage, key);
-          const unsent = "If no result appears, you have to reveal here or lose part of your deposit, so download the backup below.";
+          const unsent = "If a result doesn't appear, reveal here and anyone can settle. Download the backup below so you can.";
           try {
             await deliverToProver(c, HUB, address, CHAIN_ID, opening);
           } catch (e) {
@@ -343,7 +343,7 @@ export function Auction({ auction, compact, noNewBids }: {
       <Card className="mt-6">
         <CardHeader><CardTitle><h2>Your bids</h2></CardTitle></CardHeader>
         <CardContent>
-        <p className="mt-1 text-sm text-muted-foreground">Kept in this browser only. Without them you cannot reveal, so download a backup and keep it private.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Kept in this browser. Download a backup, keep it private, and you can reveal from anywhere.</p>
         {mine.length === 0 && <p className="mt-3">None yet.</p>}
         <ul className="mt-3 space-y-3">
           {mine.map(({ o, bid }) => (
@@ -408,7 +408,7 @@ export function Auction({ auction, compact, noNewBids }: {
               ))}
             </TableBody>
           </Table>
-          <p className="mt-2 text-sm text-muted-foreground">A claim always pays the bidder, whoever sends it. Losing bid prices stay private unless revealed.</p>
+          <p className="mt-2 text-sm text-muted-foreground">A claim always pays the bidder, whoever sends it. A proven settlement keeps losing prices private.</p>
           </CardContent>
         </Card>
       )}
@@ -416,15 +416,14 @@ export function Auction({ auction, compact, noNewBids }: {
       <Watch address={address} state={state} price={(ticks) => perToken(BigInt(ticks))} lots={tokens} />
 
       <details className="mt-6 text-sm">
-        <summary className="font-semibold">What you are trusting</summary>
+        <summary className="font-semibold">How your bid works</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>Until bidding closes your bid is time-locked: nobody can read it, the Taurus prover included. This relies on the drand randomness network keeping its key split and running.</li>
-          <li>After closing, the prover can read your bid; the launcher and the public cannot.</li>
-          <li>A bid that is invalid or never opened loses {cost}% of its deposit.</li>
-          <li>The proof key&apos;s first setup phase is a public ceremony; the second had a single contributor, which is fine on testnet only.</li>
-          <li>If no proof arrives, someone with several bids can choose which to reveal, at {cost}% for each one withheld.</li>
-          <li>Bids at the same price are filled in slot order, which is the order they were committed until a slot changes hands.</li>
-          <li>With all 16 places taken, a larger deposit evicts the smallest one, which is refunded. This can happen up to the last block.</li>
+          <li>Your bid is sealed to the Taurus prover and time-locked until bidding closes.</li>
+          <li>The prover settles within about 5 minutes, with a proof checked on chain. Only the price and who won what become public.</li>
+          <li>If a result doesn&apos;t appear, reveal here and anyone can settle.</li>
+          <li>Settled and revealed bids get every unspent coin back; a bid left unopened gets {100 - cost}% of its deposit back.</li>
+          <li>Equal prices are filled in the order of their places.</li>
+          <li>With all 16 places taken, a larger deposit takes the smallest one&apos;s place, and that bid is refunded in full at once.</li>
         </ul>
       </details>
 

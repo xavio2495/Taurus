@@ -117,7 +117,7 @@ export function Side({ launch, meta, price, change, rule, warned, canChange, det
 
       {meta?.description && (
         <div className="text-sm">
-          <p className="text-xs text-muted-foreground">From the creator, not checked by anyone:</p>
+          <p className="text-xs text-muted-foreground">In the creator&apos;s own words:</p>
           <p className="line-clamp-4 break-words whitespace-pre-line">{meta.description}</p>
           <p className="flex flex-wrap gap-x-3">
             {meta.links.map((l) => <a key={l.url} className="underline" href={l.url} target="_blank" rel="noopener noreferrer nofollow">{l.domain}</a>)}
