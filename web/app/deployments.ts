@@ -1,10 +1,12 @@
 import infra from "../../contracts/deployments/1952.json";
 import launch from "../../contracts/deployments/1952-launch.json";
+import x402 from "../../contracts/deployments/1952-x402.json";
 
 export const CHAIN_ID: number = 1952; // X Layer testnet
 export const EXPLORER = "https://web3.okx.com/explorer/x-layer-testnet/address/";
 export const ADDRESSES = infra;
 export const LAUNCH = launch;
+export const X402 = x402;
 
 const circuit = (id: number) => `${infra.Processor} circuit #${id}`;
 
