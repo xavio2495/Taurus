@@ -26,6 +26,7 @@ import { inText } from "../text";
 import { TokenImage } from "../token-image";
 import { depth } from "./depth";
 import { Order } from "./order";
+import { Warnings } from "./warnings";
 
 const TX = "https://web3.okx.com/explorer/x-layer-testnet/tx/";
 const RANGES = [["5m", 300], ["1h", 3600], ["4h", 14_400], ["D", 86_400]] as const;
@@ -133,7 +134,14 @@ function Market({ launch }: { launch: Launch }) {
 
   const lines = rule && rule !== "error" ? card(rule) : [];
   const warnings = lines.filter((l) => !l.ok).map((l) => l.text);
-  const warned = canChange ? ["The code around this rule can still be changed.", ...warnings] : warnings;
+  const warned = [
+    ...(canChange ? ["The code around this rule can still be changed."] : []),
+    ...(canChange === null ? ["Contracts not checked: whether the code around this rule can change could not be read."] : []),
+    ...warnings,
+  ];
+  // nothing is offered for money until both checks have answered
+  const checked = rule !== undefined && rule !== "error" && canChange !== undefined;
+  const refused = rule === "error" ? "This token's rule could not be checked, so nothing new is offered for it here." : undefined;
   const unit = launch.quoteSymbol;
   const figure = (label: string, value: ReactNode, className = "") => (
     <div className="min-w-0">
@@ -216,12 +224,15 @@ function Market({ launch }: { launch: Launch }) {
           {!open && launch.hasAuction ? (
             // until the pool opens, the auction takes the order panel's place
             // flattened to sit in the column: no boxes inside the panel's own
-            <div className="text-sm [&_[data-slot=card]]:mt-0 [&_[data-slot=card]]:gap-2 [&_[data-slot=card]]:border-b [&_[data-slot=card]]:py-2 [&_[data-slot=card]]:shadow-none [&_[data-slot=card]]:ring-0 [&_[data-slot=card-content]]:px-0 [&_[data-slot=card-header]]:px-0 [&_h2]:text-base [&_details]:mt-3">
-              <Auction key={launch.auction} auction={launch.auction} compact />
+            <div className="space-y-2">
+              {checked && <Warnings lines={warned} before="bid" />}
+              <div className="text-sm [&_[data-slot=card]]:mt-0 [&_[data-slot=card]]:gap-2 [&_[data-slot=card]]:border-b [&_[data-slot=card]]:py-2 [&_[data-slot=card]]:shadow-none [&_[data-slot=card]]:ring-0 [&_[data-slot=card-content]]:px-0 [&_[data-slot=card-header]]:px-0 [&_h2]:text-base [&_details]:mt-3">
+              <Auction key={launch.auction} auction={launch.auction} compact noNewBids={refused ?? (checked ? undefined : "Checking the trading rule before offering a bid…")} />
+              </div>
             </div>
-          ) : rule === "error" ? (
-            <p role="alert" className="text-sm text-warn">This token&apos;s rule could not be checked, so trading is not offered here.</p>
-          ) : rule ? (
+          ) : refused ? (
+            <p role="alert" className="text-sm text-warn">{refused}</p>
+          ) : checked ? (
             <Order launch={launch} warned={warned} />
           ) : (
             <div className="space-y-3">

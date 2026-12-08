@@ -1,7 +1,7 @@
 "use client";
 
 // The order panel: amount by typing, slider or chips; the first press quotes, the second signs exactly that.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatUnits, parseUnits, type Address } from "viem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,8 @@ import { amount as compact } from "../format";
 import type { Launch } from "../launches";
 import { readPrice, simulate, worse } from "../launch/quote";
 import { routerAbi, ruleDenied } from "../launch/swap";
-import { connect, margin, retry } from "../launch/wallet";
+import { connect, margin, provider, retry } from "../launch/wallet";
+import { Warnings } from "./warnings";
 import { inText } from "../text";
 
 const NATIVE = "0x0000000000000000000000000000000000000000";
@@ -29,7 +30,9 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
   // a quick-buy link carries the amount; it is only typed in, the quote and the signature still need clicks
   const [text, setText] = useState(() => new URLSearchParams(window.location.search).get("buy")?.match(/^\d*\.?\d+$/)?.[0] ?? "");
   const [share, setShare] = useState(0);
-  const [held, setHeld] = useState<bigint>();
+  // the balance last read, for one side and account; `asked` numbers the reads so a late answer is dropped
+  const held = useRef<{ key: string; balance: bigint }>(undefined);
+  const asked = useRef(0);
   const [quoted, setQuoted] = useState<Quote>();
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -48,23 +51,31 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
     setError("");
   };
 
-  // a share of what the connected wallet holds of the side being spent
-  async function take(percent: number) {
+  // A share of what the wallet holds of the side being spent. Only a click may open the wallet: dragging the
+  // slider uses an account that is already connected.
+  async function take(percent: number, mayConnect: boolean) {
     setShare(percent);
+    const turn = ++asked.current;
     try {
-      let balance = held;
+      let owner = ((await provider()?.request({ method: "eth_accounts" })) as Address[] | undefined)?.[0];
+      if (!owner) {
+        if (!mayConnect) return;
+        owner = (await connect()).account.address;
+      }
+      const key = `${spend.address}:${owner}`;
+      let balance = held.current?.key === key ? held.current.balance : undefined;
       if (balance === undefined) {
-        const wallet = await connect();
-        const owner = wallet.account.address;
         balance = spend.address === NATIVE
           ? await client.getBalance({ address: owner })
           : await client.readContract({ address: spend.address, abi: tokenAbi, functionName: "balanceOf", args: [owner] });
-        setHeld(balance);
       }
+      // the side was switched, or the slider moved on, while this was being read
+      if (turn !== asked.current) return;
+      held.current = { key, balance };
       const usable = spend.address === NATIVE ? (balance > GAS_KEPT ? balance - GAS_KEPT : BigInt(0)) : balance;
       change(() => setText(formatUnits((usable * BigInt(percent)) / BigInt(100), spend.decimals)));
     } catch (e) {
-      setError((e as Error).message.split("\n")[0]);
+      if (turn === asked.current) setError((e as Error).message.split("\n")[0]);
     }
   }
 
@@ -119,7 +130,7 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`The swap failed: ${hash}`);
       setQuoted(undefined);
-      setHeld(undefined);
+      held.current = undefined;
       setNote(`Done: about ${money(now.got, get)} for ${money(now.paid, spend)}.`);
     } catch (e) {
       setError(
@@ -146,29 +157,24 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
         {[true, false].map((side) => (
           <label key={String(side)} className={`relative py-2 text-center font-semibold ${buy === side ? (side ? "bg-proved text-background" : "bg-warn text-background") : "text-muted-foreground"}`}>
             <input type="radio" name="side" className="absolute inset-0 cursor-pointer opacity-0" checked={buy === side}
-              onChange={() => change(() => { setBuy(side); setText(""); setShare(0); setHeld(undefined); })} />
+              onChange={() => change(() => { asked.current++; setBuy(side); setText(""); setShare(0); })} />
             {side ? "Buy" : "Sell"}
           </label>
         ))}
       </fieldset>
 
-      {warned.length > 0 && (
-        <div role="alert" className="border border-warn p-2 text-sm text-warn">
-          <p className="font-semibold">This rule has {warned.length} warning{warned.length > 1 ? "s" : ""}:</p>
-          <ul className="list-disc pl-4">{warned.map((line) => <li key={line}>{line}</li>)}</ul>
-        </div>
-      )}
+      <Warnings lines={warned} before="trade" />
 
       <label className="block text-xs text-muted-foreground">
         Amount (<bdi>{spend.symbol}</bdi>)
         <Input className="mt-1 text-right text-base tabular-nums text-foreground" inputMode="decimal" required value={text}
-          onChange={(e) => change(() => { setText(e.target.value); setShare(0); })} />
+          onChange={(e) => change(() => { asked.current++; setText(e.target.value); setShare(0); })} />
       </label>
       <input type="range" min={0} max={100} step={5} value={share} aria-label="Share of balance" aria-valuetext={`${share}%`}
-        className="w-full accent-primary" onChange={(e) => take(Number(e.target.value))} />
+        className="w-full accent-primary" onChange={(e) => take(Number(e.target.value), false)} />
       <div className="grid grid-cols-4 gap-1">
         {[25, 50, 75, 100].map((p) => (
-          <Button key={p} type="button" variant={share === p ? "secondary" : "outline"} size="sm" disabled={busy} onClick={() => take(p)}>{p}%</Button>
+          <Button key={p} type="button" variant={share === p ? "secondary" : "outline"} size="sm" disabled={busy} onClick={() => take(p, true)}>{p}%</Button>
         ))}
       </div>
 

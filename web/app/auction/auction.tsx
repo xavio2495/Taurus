@@ -105,7 +105,11 @@ function Watch({ address, state, price, lots }: {
 }
 
 /** The auction panel. A page that knows its auction passes it (with key={auction}); otherwise ?a= or the demo. */
-export function Auction({ auction, compact }: { auction?: Address; compact?: boolean }) {
+export function Auction({ auction, compact, noNewBids }: {
+  auction?: Address; compact?: boolean;
+  /** why no new bid is offered; revealing, claiming and refunds always are */
+  noNewBids?: string;
+}) {
   const [chosenAddress, setAddress] = useState<Address>();
   const candidate = auction ?? chosenAddress;
   // nothing is read from, shown for or sent to an address until it is known to be ours
@@ -288,7 +292,8 @@ export function Auction({ auction, compact }: { auction?: Address; compact?: boo
       )}
       {alerts}
 
-      {phase === "commit" && (
+      {phase === "commit" && noNewBids && <p role="alert" className="mt-4 text-warn">{noNewBids}</p>}
+      {phase === "commit" && !noNewBids && (
         <Card className="mt-6">
         <CardHeader><CardTitle><h2>Place a sealed bid</h2></CardTitle></CardHeader>
         <CardContent>

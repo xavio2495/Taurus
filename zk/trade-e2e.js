@@ -107,6 +107,45 @@ await page.getByRole("heading", { name: "Bidding is open" }).waitFor({ timeout: 
 assert.equal(await order.count(), 0);
 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "the auction fits its column");
 await page.screenshot({ path: `${SHOTS}/trade-auction.png`, fullPage: true });
+// a trap rule's auction says what is wrong above the bid form, in words
+const trapped = await count();
+await send(deployer, factory, "launchWithAuction", ["Trap", "TRAPA", 10n ** 24n, BigInt(record("1952").trapCircuitId), NATIVE, {
+  lot: 10n ** 21n, tick: 10n ** 10n, supplyLots: 300n, reservePrice: 100n, minDepositTicks: 1000n, forfeitBps: 1000n,
+  commitEnd: now + 3600n, proveEnd: now + 7200n, revealEnd: now + 93600n, voidAt: now + 180000n,
+}]);
+await page.goto(url + trapped);
+const warning = page.getByRole("alert").filter({ hasText: "to read before you bid" });
+await warning.waitFor({ timeout: 60000 });
+await page.getByRole("button", { name: "Commit bid" }).waitFor();
+assert.match(await warning.innerText(), /fee|blocked|sell/i);
+assert.ok((await warning.boundingBox()).y < (await page.getByRole("button", { name: "Commit bid" }).boundingBox()).y, "warnings sit above the form");
+await page.screenshot({ path: `${SHOTS}/trade-trap-auction.png`, fullPage: true });
+
+// when the rule cannot be read, no new bid is offered
+await page.route(`${RPC}/**`, async (route) => {
+  const calls = [route.request().postDataJSON()].flat();
+  if (!calls.some((c) => c.method === "eth_call" && c.params[0].data?.startsWith("0x3fc4be56"))) return route.continue();
+  const answers = [await (await route.fetch()).json()].flat().map((a) => {
+    const call = calls.find((c) => c.id === a.id);
+    return call?.params?.[0]?.data?.startsWith("0x3fc4be56") ? { jsonrpc: "2.0", id: a.id, error: { code: 3, message: "execution reverted" } } : a;
+  });
+  return route.fulfill({ json: Array.isArray(route.request().postDataJSON()) ? answers : answers[0] });
+});
+await page.reload();
+await page.getByText("could not be checked, so nothing new is offered").waitFor({ timeout: 60000 });
+assert.equal(await page.getByRole("button", { name: "Commit bid" }).count(), 0);
+await page.unroute(`${RPC}/**`);
+
+// dragging the slider must not open the wallet
+const fresh = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await fresh.addInitScript(() => {
+  window.asked = 0;
+  window.ethereum = { request: async ({ method }) => { if (method === "eth_requestAccounts") window.asked++; return method === "eth_chainId" ? "0x7a0" : []; }, on() {}, removeListener() {} };
+});
+await fresh.goto(url + open);
+await fresh.getByLabel("Share of balance").fill("50", { timeout: 60000 });
+await fresh.waitForTimeout(1000);
+assert.equal(await fresh.evaluate(() => window.asked), 0);
 assert.deepEqual(problems, []);
 console.log("trade e2e ok", SHOTS);
 await browser.close();
