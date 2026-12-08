@@ -117,7 +117,7 @@ try {
   assert.ok(await page.getByRole("button", { name: "Create token on testnet" }).isDisabled());
 
   await page.getByLabel(/Your own rule/).setInputFiles(upload);
-  await appears(page.getByText("Not on the processor yet"));
+  await appears(page.getByText("Creating will tape it out first"));
   await page.getByLabel("Name", { exact: true }).fill("Site Auction");
   await page.getByLabel("Ticker", { exact: true }).fill("SAUC");
   await page.getByLabel(/sealed auction/).check();

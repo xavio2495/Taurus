@@ -140,7 +140,7 @@ function Overview({ launch }: { launch: Launch }) {
             <bdi>{launch.symbol}</bdi>
             <a className="underline" href={EXPLORER + launch.launcher} target="_blank" rel="noopener noreferrer">by {short(launch.launcher)}</a>
             {meta?.links.map((l) => (
-              <a key={l.url} className="underline" href={l.url} target="_blank" rel="noopener noreferrer nofollow" title="Given by the creator, not checked">{l.domain}</a>
+              <a key={l.url} className="underline" href={l.url} target="_blank" rel="noopener noreferrer nofollow" title="A link from the creator">{l.domain}</a>
             ))}
           </p>
           {looksLikeCurrency(launch.symbol) && (
@@ -153,7 +153,7 @@ function Overview({ launch }: { launch: Launch }) {
       </header>
 
       {meta?.description && (
-        <p className="max-w-3xl text-sm break-words whitespace-pre-line text-muted-foreground" title="Written by the creator, not checked">{meta.description}</p>
+        <p className="max-w-3xl text-sm break-words whitespace-pre-line text-muted-foreground" title="In the creator's own words">{meta.description}</p>
       )}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
