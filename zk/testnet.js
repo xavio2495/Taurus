@@ -354,8 +354,11 @@ async function sell(token) {
 async function sweep() {
   for (const name of ["bidder0.key", "bidder1.key", "bidder2.key", "stranger.key"]) {
     const b = privateKeyToAccount(kept(name));
-    const value = (await client.getBalance({ address: b.address })) - parseEther("0.000002");
-    if (value > 0n) await wait(await walletFor(b).sendTransaction({ to: deployer.address, value }));
+    // read the balance again on each try: another node may not have seen the claim or the gas yet
+    await retry(async () => {
+      const value = (await client.getBalance({ address: b.address })) - parseEther("0.000002");
+      if (value > 0n) await wait(await walletFor(b).sendTransaction({ to: deployer.address, value }));
+    });
   }
 }
 
