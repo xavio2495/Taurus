@@ -46,7 +46,7 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
     <div className="min-w-0">
       <dt className="flex items-center gap-1 text-xs text-muted-foreground">
         {label}
-        {hint && <span title={hint}><Info aria-hidden="true" className="size-3" /><span className="sr-only">{hint}</span></span>}
+        {hint && <span title={hint}><Info aria-hidden="true" className="size-3.5" /><span className="sr-only">{hint}</span></span>}
       </dt>
       <dd className="truncate text-sm font-semibold tabular-nums">{value}</dd>
     </div>

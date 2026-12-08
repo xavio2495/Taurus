@@ -117,7 +117,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <ThemeToggle />
           </header>
           <div className="flex min-w-0 items-center gap-3 px-4 py-2 md:px-6">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 overflow-hidden">
               <Ticker />
             </div>
             <WalletButton />

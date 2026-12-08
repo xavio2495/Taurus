@@ -21,7 +21,7 @@ export function WalletPicker() {
           <ul className="space-y-2">
             {request.choices.map((c) => (
               <li key={c.id}>
-                <Button variant="outline" className="h-12 w-full justify-start gap-3 text-sm" onClick={() => request.done(c)}>
+                <Button variant="secondary" className="h-12 w-full justify-start gap-3 text-sm" onClick={() => request.done(c)}>
                   {c.icon ? (
                     // eslint-disable-next-line @next/next/no-img-element -- the wallet's own icon, data or https only
                     <img src={c.icon} alt="" className="size-6 rounded" referrerPolicy="no-referrer" />
@@ -40,7 +40,7 @@ export function WalletPicker() {
             <a className={buttonVariants({ size: "lg", className: "w-full" })} href="https://web3.okx.com/download" target="_blank" rel="noopener noreferrer">
               Install OKX Wallet
             </a>
-            <a className={buttonVariants({ size: "lg", variant: "outline", className: "w-full" })} href="https://metamask.io/download" target="_blank" rel="noopener noreferrer">
+            <a className={buttonVariants({ size: "lg", variant: "secondary", className: "w-full" })} href="https://metamask.io/download" target="_blank" rel="noopener noreferrer">
               Install MetaMask
             </a>
           </div>

@@ -35,7 +35,7 @@ export function WalletButton({ card = false }: { card?: boolean }) {
 
   if (!account)
     return (
-      <Button size="lg" variant={card ? "default" : "outline"} className={size} onClick={() => connect().catch((e: Error) => toast.error(e.message.split("\n")[0]))}>
+      <Button size="lg" variant={card ? "default" : "secondary"} className={size} onClick={() => connect().catch((e: Error) => toast.error(e.message.split("\n")[0]))}>
         <Wallet aria-hidden="true" />
         <span className={card ? "group-data-[collapsible=icon]:sr-only" : ""}>Connect<span className="max-sm:sr-only"> wallet</span></span>
       </Button>
@@ -43,7 +43,7 @@ export function WalletButton({ card = false }: { card?: boolean }) {
 
   return (
     <Dialog onOpenChange={(open) => open && read()}>
-      <DialogTrigger render={<Button size="lg" variant="outline" className={`tabular-nums ${size}`} />}>
+      <DialogTrigger render={<Button size="lg" variant="secondary" className={`tabular-nums ${size}`} />}>
         <Wallet aria-hidden="true" />
         {card ? (
           <span className="flex flex-col items-start leading-tight group-data-[collapsible=icon]:sr-only">
@@ -65,7 +65,7 @@ export function WalletButton({ card = false }: { card?: boolean }) {
         <p className="text-muted-foreground">Testnet OKB has no value.</p>
         <div className="flex flex-wrap gap-2">
           <a className={buttonVariants({ size: "lg" })} href={FAUCET} target="_blank" rel="noopener noreferrer">Get testnet OKB</a>
-          <a className={buttonVariants({ size: "lg", variant: "outline" })} href={EXPLORER + account} target="_blank" rel="noopener noreferrer">Explorer</a>
+          <a className={buttonVariants({ size: "lg", variant: "secondary" })} href={EXPLORER + account} target="_blank" rel="noopener noreferrer">Explorer</a>
           <Button size="lg" variant="ghost" onClick={() => { forgetWallet(); connect().catch(() => {}); }}>Change wallet</Button>
         </div>
       </DialogContent>

@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRightLeft, CircleAlert, CircleCheck, Gavel, Lock, LockOpen, Server } from "lucide-react";
+import { ArrowRightLeft, CircleAlert, CircleCheck, Gavel, Lock, LockOpen } from "lucide-react";
+import { CopyAddress, Crumbs, Panel, Stat, VerifiedOnChain } from "@/components/blocks";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { card } from "../../../circuits/checker/card.js";
 import { fetchRule, fetchStatus } from "../../../circuits/checker/chain.js";
 import type { check } from "../../../circuits/checker/check.js";
-import { verifyOnChain } from "../../../circuits/checker/onchain.js";
 import { listAuctions, type AuctionSummary } from "../auction/data";
 import { contractsCanChange } from "../badge";
 import { CHECK_RPCS, RPC, client } from "../chain";
@@ -22,7 +22,7 @@ import { scan, type History } from "../launch/history";
 import { within } from "../launch/wallet";
 import { readMetadata, type Metadata } from "../metadata";
 import { Stamp } from "../stamp";
-import { timeOf } from "../stats";
+import { fill, timeOf, totals } from "../stats";
 import { useTape } from "../tape";
 import { looksLikeCurrency } from "../text";
 import { TokenImage } from "../token-image";
@@ -81,8 +81,7 @@ function Overview({ launch }: { launch: Launch }) {
   const [canChange, setCanChange] = useState<boolean | null>();
   const [past, setPast] = useState<History>();
   const [auction, setAuction] = useState<AuctionSummary>();
-  const [copied, setCopied] = useState(false);
-  const { clock } = useTape();
+  const { clock, swaps, complete, covered } = useTape();
 
   useEffect(() => {
     readMetadata(launch.id).then(setMeta);
@@ -120,116 +119,137 @@ function Overview({ launch }: { launch: Launch }) {
     .sort((a, b) => b.tokens - a.tokens);
   const total = holders.reduce((sum, h) => sum + h.tokens, 0);
   const trade = `/trade?id=${launch.id}`;
+  // unknown until the shared scan reaches back to the pool's opening, or a whole day
+  const day = clock && now && (complete || covered >= Math.min(time - now.openedAt, 86_400))
+    ? totals(swaps.filter((s) => s.pool === launch.poolId).map((s) => fill(s, launch, clock))).volume
+    : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <Crumbs items={[["Tokens", "/coins"], [launch.symbol]]} />
       <header className="flex flex-wrap items-center gap-4">
-        <TokenImage src={meta?.image} token={launch.token} symbol={launch.symbol} className="size-24" pixels={192} first />
-        <div className="min-w-0 flex-1 basis-0 space-y-1">
+        <TokenImage src={meta?.image} token={launch.token} symbol={launch.symbol} className="size-16 rounded-full" pixels={192} first />
+        <div className="min-w-0 flex-1 basis-0">
           <h1 className="text-2xl font-bold break-words"><bdi>{launch.name}</bdi></h1>
-          <p className="text-muted-foreground"><bdi>{launch.symbol}</bdi></p>
-          {looksLikeCurrency(launch.symbol) && (
-            <p className="text-sm text-warn">This token calls itself <bdi>{launch.symbol}</bdi>. It is not that currency.</p>
-          )}
           <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-            <button type="button" className="min-h-6 min-w-6 underline"
-              onClick={() => navigator.clipboard.writeText(launch.token).then(() => setCopied(true), () => {})}>
-              {copied ? "Copied" : `${short(launch.token)} ⧉`}
-              <span className="sr-only">, copy token address</span>
-            </button>
+            <bdi>{launch.symbol}</bdi>
             <a className="underline" href={EXPLORER + launch.launcher} target="_blank" rel="noopener noreferrer">by {short(launch.launcher)}</a>
             {meta?.links.map((l) => (
               <a key={l.url} className="underline" href={l.url} target="_blank" rel="noopener noreferrer nofollow" title="Given by the creator, not checked">{l.domain}</a>
             ))}
           </p>
+          {looksLikeCurrency(launch.symbol) && (
+            <p className="text-sm text-warn">This token calls itself <bdi>{launch.symbol}</bdi>. It is not that currency.</p>
+          )}
         </div>
-        <Link href={trade} className={buttonVariants({ size: "lg", className: "h-12 px-8 text-base max-sm:w-full" })}>
+        <Link href={trade} className={buttonVariants({ size: "lg", className: "h-11 px-8 text-sm max-sm:w-full" })}>
           <ArrowRightLeft aria-hidden="true" /> Trade
         </Link>
       </header>
 
       {meta?.description && (
-        <p className="max-w-2xl break-words whitespace-pre-line" title="Written by the creator, not checked">{meta.description}</p>
+        <p className="max-w-3xl text-sm break-words whitespace-pre-line text-muted-foreground" title="Written by the creator, not checked">{meta.description}</p>
       )}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-      <section aria-label="Audit" aria-live="polite" className="border">
-        <div className="flex flex-wrap items-center gap-3 border-b p-4">
-          <Ring value={proved} max={lines.length} tone={proved === lines.length ? "text-proved" : "text-warn"} label={good ? `${proved} of ${lines.length} lines proved` : "Not checked yet"} size={48} />
-          <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-2 text-lg font-semibold">
-              Audit
-              <Hint label="What the audit means">
-                Your browser read the rule circuit from the testnet processor and ran it on every input. “Checked” means the proved
-                lines and nothing else: nothing about price or what holders do. <Link className="underline" href="/about">More</Link>
-              </Hint>
-            </h2>
-            <p className="text-sm tabular-nums text-muted-foreground">{good ? `${proved}/${lines.length} lines proved` : rule ? "" : "Checking every input…"}</p>
-          </div>
-          <Stamp warnings={good ? lines.length - proved : rule ? null : undefined} canChange={canChange} />
-        </div>
-        {rule === "refused" && (
-          <p role="alert" className="p-4 text-warn">Refused: this rule&apos;s pin counts don&apos;t match the schema, so nothing about it is proved.</p>
-        )}
-        {rule === "error" && <p role="alert" className="p-4 text-warn">The rule could not be checked.</p>}
-        <ul>
-          {lines.map((l) => (
-            <li key={l.text} className="border-b last:border-b-0">
-              {/* a warning is read without a click */}
-              <details open={!l.ok}>
-                <summary className="flex min-h-12 cursor-pointer items-center gap-3 px-4">
-                  {l.ok ? <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-proved" /> : <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-warn" />}
-                  <span className="font-medium">{title(l.text)}</span>
-                  <span className="sr-only">{l.ok ? "Proved:" : "Warning:"}</span>
-                  {l.ok && good && figure(title(l.text), rule.r) && (
-                    <span className="ml-auto shrink-0 border px-2 py-0.5 text-xs tabular-nums">{figure(title(l.text), rule.r)}</span>
-                  )}
-                </summary>
-                <div className="px-12 pb-3 text-sm">
-                  <p>{l.text}</p>
-                  {l.counterexample && <p className="mt-1 break-words font-mono text-xs text-muted-foreground">e.g. {l.counterexample}</p>}
-                </div>
-              </details>
-            </li>
-          ))}
-        </ul>
-        {good && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t px-4 py-3 text-sm">
-            <OnChain id={launch.id} r={rule.r} />
-            <Contracts canChange={canChange} />
-            <details className="text-xs text-muted-foreground">
-              <summary className="cursor-pointer">Circuit #{rule.circuit}</summary>
-              <p className="mt-1 break-all">{rule.r.cases.toLocaleString("en-US")} cases, {rule.r.nand} NAND, {rule.r.latches} LATCH. Netlist sha256 {rule.sha}</p>
-            </details>
-          </div>
-        )}
-      </section>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="min-w-0 space-y-6">
-          {good && <Bonds launchId={BigInt(launch.id)} circuitId={BigInt(rule.circuit)} r={rule.r} />}
-          {auction && (
-            <section className="flex items-center gap-3 border p-4">
-              <Ring value={auction.bids} max={16} label={`${auction.bids} of 16 bid places taken`} size={48} />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
+        <div className="min-w-0 space-y-4">
+          <section aria-label="Rule check" aria-live="polite" className="rounded-xl border bg-card">
+            <div className="flex flex-wrap items-center gap-3 p-4">
+              <Ring value={proved} max={lines.length} tone={proved === lines.length ? "text-proved" : "text-warn"} label={good ? `${proved} of ${lines.length} lines proved` : "Not checked yet"} size={48} />
               <div className="min-w-0 flex-1">
-                <h2 className="flex items-center gap-1 font-semibold"><Gavel aria-hidden="true" className="size-4" /> Sealed auction</h2>
-                <p className="text-sm tabular-nums text-muted-foreground">
-                  {auction.bids}/16 bids{auction.phase === "commit" && `, ${span(auction.commitEnd - time)} left`}
-                </p>
+                <h2 className="flex items-center gap-1 font-semibold">
+                  Rule check
+                  <Hint label="What the rule check means">
+                    Your browser read the rule circuit from the testnet processor and ran it on every input. “Checked” means the proved
+                    lines and nothing else: nothing about price or what holders do. <Link className="underline" href="/about">More</Link>
+                  </Hint>
+                </h2>
+                <p className="text-sm tabular-nums text-muted-foreground">{good ? `${proved}/${lines.length} lines proved on every input` : rule ? "" : "Checking every input…"}</p>
               </div>
-              <Link className={buttonVariants({ variant: "outline" })} href={trade}>Open</Link>
-            </section>
-          )}
-        </div>
-        <div className="min-w-0 space-y-6">
+              <Stamp warnings={good ? lines.length - proved : rule ? null : undefined} canChange={canChange} />
+            </div>
+            {rule === "refused" && (
+              <p role="alert" className="px-4 pb-4 text-warn">Refused: this rule&apos;s pin counts don&apos;t match the schema, so nothing about it is proved.</p>
+            )}
+            {rule === "error" && <p role="alert" className="px-4 pb-4 text-warn">The rule could not be checked.</p>}
+            <ul className="grid gap-2 px-4 pb-4 xl:grid-cols-2">
+              {lines.map((l) => (
+                <li key={l.text} className={`min-w-0 rounded-lg bg-muted/60 ${l.ok ? "" : "xl:col-span-2"}`}>
+                  {/* a warning is read without a click */}
+                  <details open={!l.ok}>
+                    <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm">
+                      {l.ok ? <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-proved" /> : <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-warn" />}
+                      <span className="font-medium">{title(l.text)}</span>
+                      <span className="sr-only">{l.ok ? "Proved:" : "Warning:"}</span>
+                      {l.ok && good && <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">{figure(title(l.text), rule.r)}</span>}
+                    </summary>
+                    <div className="px-9 pb-3 text-sm">
+                      <p>{l.text}</p>
+                      {l.counterexample && <p className="mt-1 break-words font-mono text-xs text-muted-foreground">e.g. {l.counterexample}</p>}
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+            {good && (
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t px-4 py-3 text-sm">
+                <VerifiedOnChain launchId={launch.id} r={rule.r} />
+                <Contracts canChange={canChange} />
+              </div>
+            )}
+          </section>
+
           {open && (
-            <Link href={trade} aria-label="Price chart, open the trade page" className="block [&_figcaption]:text-[0.65rem] [&_svg[role=img]]:h-32">
+            <Link href={trade} aria-label="Price chart, open the trade page" className="block rounded-xl border bg-card p-4 [&_figure]:border-0 [&_figure]:p-0 [&_svg[role=img]]:h-48">
               <Chart points={points} now={clock?.headTime ?? 0} seconds={300} scale={1} unit={`${launch.quoteSymbol} per token`} />
-              {now && <p className="mt-1 text-right text-sm tabular-nums text-muted-foreground">Market cap {amount(now.marketCap)} {launch.quoteSymbol}</p>}
             </Link>
           )}
-          <section aria-label="Holders" className="border p-4">
-            <h2 className="mb-2 font-semibold">Holders</h2>
+          {good && <Bonds launchId={BigInt(launch.id)} circuitId={BigInt(rule.circuit)} r={rule.r} />}
+          {auction && (
+            <Panel title={<><Gavel aria-hidden="true" className="size-4" /> Sealed auction</>} action={<Link className={buttonVariants({ variant: "secondary" })} href={trade}>Open</Link>}>
+              <p className="flex items-center gap-3 text-sm tabular-nums text-muted-foreground">
+                <Ring value={auction.bids} max={16} label={`${auction.bids} of 16 bid places taken`} size={40} />
+                {auction.bids}/16 bids{auction.phase === "commit" && `, ${span(auction.commitEnd - time)} left`}
+              </p>
+            </Panel>
+          )}
+        </div>
+
+        <div className="min-w-0 space-y-4">
+          <dl className="grid grid-cols-2 gap-4">
+            {[
+              ["Price", now ? `${amount(now.price)} ${launch.quoteSymbol}` : "—"],
+              ["Market cap", now ? `${amount(now.marketCap)} ${launch.quoteSymbol}` : "—"],
+            ].map(([label, value]) => (
+              <div key={label} className="min-w-0 rounded-xl border bg-card p-4">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="truncate text-lg font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <Panel>
+            <dl className="space-y-3 [&>div]:flex [&>div]:items-center [&>div]:justify-between [&>div]:gap-3">
+              <Stat label="24h volume" hint="Traded in this pool over the last day" value={day === null ? "—" : `${amount(day)} ${launch.quoteSymbol}`} />
+              <Stat label="Supply" hint="All the tokens there are" value={now ? amount(now.supply) : "—"} />
+              <Stat label="Liquidity" hint="What it takes to move the price up 5%" value={now ? `${amount(now.depth)} ${launch.quoteSymbol}` : "—"} />
+              <Stat label="Rule phase" hint="Where the rule stands now" value={now && good ? `${now.state}, of ${rule.r.states.length}` : "—"} />
+            </dl>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <a className={buttonVariants({ variant: "secondary", size: "lg" })} href={EXPLORER + launch.token} target="_blank" rel="noopener noreferrer">Explorer</a>
+              <a className={buttonVariants({ variant: "secondary", size: "lg" })} href={`https://repo.sourcify.dev/1952/${factory}`} target="_blank" rel="noopener noreferrer" title="Verified source of the factory that made this token">Source</a>
+            </div>
+          </Panel>
+          <Panel title="Token info">
+            <dl className="space-y-3 [&>div]:flex [&>div]:items-center [&>div]:justify-between [&>div]:gap-3">
+              <Stat label="Contract" value={<CopyAddress address={launch.token} label="token address" />} />
+              <Stat label="Circuit" hint={good ? `${rule.r.cases.toLocaleString("en-US")} cases, ${rule.r.nand} NAND, ${rule.r.latches} LATCH. Netlist sha256 ${rule.sha}` : undefined} value={`#${launch.circuitId}`} />
+              <Stat label="Rule preset" value={ADDRESSES.rulePresets.find((p) => p.circuitId === launch.circuitId)?.name ?? "The creator's own"} />
+              <Stat label="Chain" value="X Layer testnet" />
+              <Stat label="Opening" value={launch.hasAuction ? "Sealed auction" : "Straight to the pool"} />
+            </dl>
+          </Panel>
+          <section aria-label="Holders" className="rounded-xl border bg-card p-4">
+            <h2 className="mb-3 text-sm font-semibold">Holders</h2>
             {!holders.length ? (
               <p className="text-sm text-muted-foreground">{open ? "Counting…" : "None until the sale."}</p>
             ) : (
@@ -242,7 +262,7 @@ function Overview({ launch }: { launch: Launch }) {
                       </a>
                       <span>{h.tokens / total < 0.0001 ? "<0.01%" : percent(h.tokens / total).replace("+", "")}</span>
                     </p>
-                    <span className="block h-1 bg-muted"><span className="block h-1 bg-link" style={{ width: `${(h.tokens / total) * 100}%` }} /></span>
+                    <span className="block h-1 rounded-full bg-muted"><span className="block h-1 rounded-full bg-link" style={{ width: `${(h.tokens / total) * 100}%` }} /></span>
                   </li>
                 ))}
               </ul>
@@ -250,26 +270,7 @@ function Overview({ launch }: { launch: Launch }) {
           </section>
         </div>
       </div>
-      </div>
     </div>
-  );
-}
-
-// the chain asked the same claims: shown only when its answers agree with the browser's
-function OnChain({ id, r }: { id: number; r: Rule["r"] }) {
-  const [found, setFound] = useState<{ calls: number; agrees: boolean } | "error">();
-  useEffect(() => {
-    within(verifyOnChain(CHECK_RPCS, { factory, forAll: ADDRESSES.ForAll }, id, r), 60_000).then(setFound, () => setFound("error"));
-  }, [id, r]);
-  const text = !found ? "Asking the chain…"
-    : found === "error" ? "Not checked on chain"
-    : found.agrees ? `Also verified on chain: ${found.calls} free calls`
-    : "Warning: the chain and your browser disagree about this rule.";
-  const bad = typeof found === "object" && !found.agrees;
-  return (
-    <span role={bad ? "alert" : undefined} className={`flex items-center gap-1 ${bad ? "text-warn" : typeof found === "object" ? "text-proved" : "text-muted-foreground"}`}>
-      <Server aria-hidden="true" className="size-4" /> {text}
-    </span>
   );
 }
 

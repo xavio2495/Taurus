@@ -1,4 +1,5 @@
 // Small visual pieces used where a sentence would otherwise go.
+import { Info } from "lucide-react";
 
 /** A share of a whole as a ring, with the figures inside. */
 export function Ring({ value, max, label, tone = "text-link", size = 40 }: { value: number; max: number; label: string; tone?: string; size?: number }) {
@@ -15,12 +16,14 @@ export function Ring({ value, max, label, tone = "text-link", size = 40 }: { val
   );
 }
 
-/** A "?" that opens the longer explanation. */
+/** A small info mark that opens the longer explanation. */
 export function Hint({ children, label = "What is this?" }: { children: React.ReactNode; label?: string }) {
   return (
     <details className="relative inline-block align-middle">
-      <summary aria-label={label} className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full border text-xs text-muted-foreground">?</summary>
-      <div className="absolute left-0 z-20 mt-1 w-64 border bg-popover p-3 text-xs font-normal shadow-lg">{children}</div>
+      <summary aria-label={label} className="flex size-6 cursor-pointer list-none items-center justify-center text-muted-foreground">
+        <Info aria-hidden="true" className="size-3.5" />
+      </summary>
+      <div className="absolute left-0 z-20 mt-1 w-64 rounded-lg border bg-popover p-3 text-xs font-normal shadow-lg">{children}</div>
     </details>
   );
 }

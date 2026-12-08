@@ -41,17 +41,15 @@ export function Ticker() {
     );
   });
 
+  if (!items.length) return null;
+
   return (
     <div className="ticker h-8 overflow-hidden text-xs" aria-label="Recent trades">
-      {items.length ? (
-        // two copies, so the loop has no gap; the second is for the eye only
-        <div className="ticker-track flex w-max">
-          <ul className="flex gap-2 pr-2 whitespace-nowrap">{items}</ul>
-          <ul className="flex gap-2 pr-2 whitespace-nowrap" aria-hidden="true" inert>{items}</ul>
-        </div>
-      ) : (
-        <p className="py-1.5 text-muted-foreground">Recent trades show here.</p>
-      )}
+      {/* two copies, so the loop has no gap; the second is for the eye only */}
+      <div className="ticker-track flex w-max">
+        <ul className="flex gap-2 pr-2 whitespace-nowrap">{items}</ul>
+        <ul className="flex gap-2 pr-2 whitespace-nowrap" aria-hidden="true" inert>{items}</ul>
+      </div>
     </div>
   );
 }
