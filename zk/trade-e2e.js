@@ -88,6 +88,8 @@ await page.screenshot({ path: `${SHOTS}/trade-desktop.png`, fullPage: true });
 await page.getByRole("radio", { name: "Sell" }).check();
 await page.getByRole("button", { name: "100%" }).click();
 await page.waitForFunction(() => document.querySelector('form[aria-label="Order"] input[inputmode="decimal"]').value !== "");
+// the field is short to read; what gets signed is still the whole balance (checked below)
+assert.ok((await page.getByLabel(/Amount \(/).inputValue()).replace(/\D/g, "").replace(/^0+/, "").length <= 6);
 await page.getByRole("button", { name: "Get quote" }).click();
 await page.getByRole("button", { name: "Confirm sell" }).click();
 await order.getByRole("status").filter({ hasText: "Done" }).waitFor({ timeout: 30000 });

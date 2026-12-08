@@ -14,6 +14,7 @@ import type { Launch } from "../launches";
 import { readPrice, simulate, worse } from "../launch/quote";
 import { routerAbi, ruleDenied } from "../launch/swap";
 import { connect, margin, retry, useAccount } from "../launch/wallet";
+import { digits } from "./digits";
 import { Warnings } from "./warnings";
 import { inText } from "../text";
 
@@ -57,6 +58,8 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
   const held = useRef<{ key: string; balance: bigint }>(undefined);
   const asked = useRef(0);
   const account = useAccount();
+  // what a chip took, to the last unit; the field shows it cut short. Typing replaces it.
+  const [exact, setExact] = useState<bigint>();
   const [quoted, setQuoted] = useState<Quote>();
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -65,7 +68,7 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
   const mine = { symbol: inText(launch.symbol), decimals: 18, address: launch.token };
   const theirs = { symbol: launch.quoteSymbol, decimals: launch.quoteDecimals, address: launch.quote };
   const [spend, get] = buy ? [theirs, mine] : [mine, theirs];
-  const key = `${buy}:${text}`;
+  const key = `${buy}:${text}:${exact}`;
   const shown = quoted?.order === key ? quoted : undefined;
   const money = (v: bigint, unit: { symbol: string; decimals: number }) => `${compact(Number(formatUnits(v, unit.decimals)))} ${unit.symbol}`;
   const change = (next: () => void) => {
@@ -92,7 +95,8 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
       if (turn !== asked.current) return;
       held.current = { key, balance };
       const usable = spend.address === NATIVE ? (balance > GAS_KEPT ? balance - GAS_KEPT : BigInt(0)) : balance;
-      change(() => setText(formatUnits((usable * BigInt(percent)) / BigInt(100), spend.decimals)));
+      const part = (usable * BigInt(percent)) / BigInt(100);
+      change(() => { setExact(part); setText(digits(formatUnits(part, spend.decimals))); });
     } catch (e) {
       if (turn === asked.current) setError((e as Error).message.split("\n")[0]);
     }
@@ -105,7 +109,7 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
     try {
       const wallet = await connect();
       const from = wallet.account.address;
-      const amount = parseUnits(text, spend.decimals);
+      const amount = exact ?? parseUnits(text, spend.decimals);
       if (amount <= BigInt(0)) throw new Error("Enter an amount.");
       const order = { token: launch.token, quote: launch.quote, hook, poolId: launch.poolId, buy, amount, from };
 
@@ -168,7 +172,7 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
 
   let wanted = BigInt(0);
   try {
-    wanted = parseUnits(text || "0", spend.decimals);
+    wanted = exact ?? parseUnits(text || "0", spend.decimals);
   } catch {}
 
   const entry = shown && shown.paid > BigInt(0) && shown.got > BigInt(0)
@@ -186,7 +190,7 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
         {[true, false].map((side) => (
           <label key={String(side)} className={`relative rounded-md py-1.5 text-center text-sm font-semibold ${buy === side ? `bg-background ${side ? "text-proved" : "text-warn"}` : "text-muted-foreground"}`}>
             <input type="radio" name="side" className="absolute inset-0 cursor-pointer opacity-0" checked={buy === side}
-              onChange={() => change(() => { asked.current++; setBuy(side); setText(""); setShare(0); })} />
+              onChange={() => change(() => { asked.current++; setBuy(side); setText(""); setExact(undefined); setShare(0); })} />
             {side ? "Buy" : "Sell"}
           </label>
         ))}
@@ -197,7 +201,7 @@ export function Order({ launch, warned }: { launch: Launch; warned: string[] }) 
       <div className="space-y-2">
         <div className="flex items-center gap-2 rounded-lg border p-2">
           <Input className="border-0 bg-transparent text-lg tabular-nums shadow-none dark:bg-transparent" inputMode="decimal" required placeholder="0" value={text}
-            aria-label={`Amount (${spend.symbol})`} onChange={(e) => change(() => { asked.current++; setText(e.target.value); setShare(0); })} />
+            aria-label={`Amount (${spend.symbol})`} onChange={(e) => change(() => { asked.current++; setText(e.target.value); setExact(undefined); setShare(0); })} />
           {chip(spend.symbol)}
         </div>
         <div className="flex items-center gap-2 rounded-lg border p-2">
