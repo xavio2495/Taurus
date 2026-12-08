@@ -131,8 +131,9 @@ function Mine({ launch }: { launch: Launch }) {
           const left = Math.max(0, b.end - now);
           return (
             <div key={b.id} className="flex items-center gap-3">
-              <Ring value={b.closed ? length : length - left} max={length} size={32}
-                label={b.closed ? "Closed" : left ? `Window ends in ${span(left)}` : "Window over"} />
+              {/* what is left of the window: full when the bond is posted, gone when it can be released */}
+              <Ring value={b.closed ? 0 : left} max={length} size={32}
+                label={b.closed ? "Closed" : left ? `${span(left)} of the window left` : "Window over"} />
               <div className="min-w-0 flex-1">
                 <p><strong className="tabular-nums">{b.money}</strong> on “{CLAIMS[b.kind as keyof typeof CLAIMS](b.param)}”</p>
                 <p className="text-muted-foreground">{b.closed ? "Taken or returned." : left ? `Refutable for ${span(left)} more.` : "The window is over."}</p>

@@ -44,9 +44,9 @@ async function warm() {
   }
 }
 
-export async function start(me) {
+export async function start(me, limit = 330_000) {
   // never hang: a wedged node or browser must end the run
-  setTimeout(() => { console.error("e2e timed out"); process.exit(1); }, 330_000).unref();
+  setTimeout(() => { console.error("e2e timed out"); process.exit(1); }, limit).unref();
   mkdirSync(SHOTS, { recursive: true });
   await warm();
   const site = new URL("./out", import.meta.url).pathname;
