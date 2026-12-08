@@ -34,9 +34,15 @@ if [[ ${REDEPLOY:-} ]]; then
     [[ $(cast code --rpc-url "$RPC" "$a") != 0x ]] || { echo "no code at $a" >&2; exit 1; }
   done
   DEPLOYER=$(cast call --rpc-url "$RPC" "$FACTORY" 'auctionDeployer()(address)')
-  # no bond contract yet: it pins the factory, so testnet-bond.sh deploys a new one
-  printf '{\n  "AuctionDeployer": "%s",\n  "ClearingVerifier": "%s",\n  "LaunchFactory": "%s",\n  "ProverKey": "%s",\n  "RuleHook": "%s"\n}\n' \
-    "$DEPLOYER" "$VERIFIER" "$FACTORY" "$PROVER_KEY" "$HOOK" > deployments/1952-launch.json
+  # Merged, not rewritten, so nothing else in the record is lost. The bond and metadata contracts pin the old
+  # factory and are redeployed below; hidden ids belonged to its launches.
+  node -e '
+    const fs = require("fs"), f = "deployments/1952-launch.json", j = JSON.parse(fs.readFileSync(f));
+    const [AuctionDeployer, ClearingVerifier, LaunchFactory, ProverKey, RuleHook] = process.argv.slice(1);
+    delete j.LaunchBond;
+    delete j.TokenMetadata;
+    Object.assign(j, { AuctionDeployer, ClearingVerifier, LaunchFactory, ProverKey, RuleHook, hiddenLaunchIds: [] });
+    fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");' "$DEPLOYER" "$VERIFIER" "$FACTORY" "$PROVER_KEY" "$HOOK"
   links DeployLaunch.s.sol
 fi
 
@@ -48,3 +54,9 @@ for ID in $(awk '$1 == "honest" || $1 == "trap" {print $2}' <<<"$OUT"); do
   echo "== launch $ID"
   node --dns-result-order=ipv4first ../circuits/checker/chain.js "$RPC" "$FACTORY" "$ID"
 done
+
+# the site needs every address of the record, so a redeploy is not done until these have run
+if [[ ${REDEPLOY:-} ]]; then
+  script/testnet-presets.sh
+  script/testnet-bond.sh
+fi
