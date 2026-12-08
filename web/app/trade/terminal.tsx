@@ -24,6 +24,7 @@ import { change, fill, timeOf, totals } from "../stats";
 import { useTape } from "../tape";
 import { inText } from "../text";
 import { TokenImage } from "../token-image";
+import { Below } from "./below";
 import { depth } from "./depth";
 import { Order } from "./order";
 import { Warnings } from "./warnings";
@@ -242,6 +243,7 @@ function Market({ launch }: { launch: Launch }) {
           )}
         </aside>
       </div>
+      {open && <Below launch={launch} history={past && past !== "error" ? past.history : undefined} clock={clock} />}
     </div>
   );
 }

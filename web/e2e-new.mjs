@@ -81,6 +81,11 @@ try {
   await appears(page.getByRole("link", { name: "Liquidity pool" }));
   await appears(page.getByText(/Also verified on chain: \d+ free calls/), 90_000);
   await appears(page.getByText(/(\d+)\/\1 lines proved/));
+  await appears(page.getByRole("region", { name: "Audit" }).getByText("3%", { exact: true }));
+  // under the chart, the connected wallet sees its own trade
+  await page.goto(`${url}/trade?id=${count}`);
+  await page.getByRole("tab", { name: "Your trades" }).click({ timeout: 90_000 });
+  await appears(page.getByRole("region", { name: "Holders, your trades and about" }).getByRole("link", { name: "Buy" }), 90_000);
   await page.screenshot({ path: `${SHOTS}/overview.png`, fullPage: true });
   await page.goto(`${url}/launch?id=${count}`); // an old link
   await page.waitForURL(/\/trade\?id=/);

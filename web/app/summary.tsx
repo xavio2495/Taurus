@@ -47,7 +47,11 @@ export function Summary({ rows, hours, now }: { rows: Row[]; hours: number[] | n
       <Card title="New"><Rows rows={fresh} value={(r) => (r.hasAuction ? "auction" : "pool")} empty="Nothing yet." /></Card>
       <Card title="Live auctions"><Rows rows={live} value={(r) => `${span(r.auctionLive!.commitEnd - now)} left`} empty="None open." /></Card>
       <Card title="24h volume">
-        <p className="text-lg font-semibold tabular-nums">{hours ? `${amount(total)} OKB` : "—"}</p>
+        {!hours || !total ? (
+          <p className="text-sm text-muted-foreground">{hours ? "No trades in 24h" : "Reading the day's trades…"}</p>
+        ) : (
+          <p className="text-lg font-semibold tabular-nums">{amount(total)} OKB</p>
+        )}
         <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="mt-1 h-14 w-full text-primary" role="img"
           aria-label={hours ? `Volume by hour over the last day, ${amount(total)} OKB in all` : "Volume still being read"}>
           {area && <path d={area} fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}

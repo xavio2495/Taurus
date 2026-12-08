@@ -39,6 +39,22 @@ const TITLES: [RegExp, string][] = [
 ];
 const title = (text: string) => TITLES.find(([pattern]) => pattern.test(text))?.[1] ?? "Rule";
 
+// the figure behind a proved line, so it reads without opening it; taken from the check, not from the sentence
+function figure(name: string, r: Rule["r"]): string {
+  const fee = Math.max(r.maxBuy?.bps ?? 0, r.maxSell?.bps ?? 0);
+  const values: Record<string, string> = {
+    Selling: "Always",
+    "Highest fee": `${fee / 100}%`,
+    "Fee after you trade": "Never rises",
+    "Same fee for all": "Yes",
+    "Buy cap per swap": r.freeBuyBucket >= 63 ? "No cap" : `${+(100 * 2 ** (r.freeBuyBucket - 40)).toPrecision(2)}% / swap`,
+    "What moves the phase": "Age, volume",
+    "Phase timing": `${r.states.length} phase${r.states.length > 1 ? "s" : ""}`,
+    Liquidity: "Locked",
+  };
+  return values[name] ?? "";
+}
+
 export function Token() {
   const list = useLaunches();
   const [id, setId] = useState<number | null>();
@@ -164,6 +180,9 @@ function Overview({ launch }: { launch: Launch }) {
                   {l.ok ? <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-proved" /> : <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-warn" />}
                   <span className="font-medium">{title(l.text)}</span>
                   <span className="sr-only">{l.ok ? "Proved:" : "Warning:"}</span>
+                  {l.ok && good && figure(title(l.text), rule.r) && (
+                    <span className="ml-auto shrink-0 border px-2 py-0.5 text-xs tabular-nums">{figure(title(l.text), rule.r)}</span>
+                  )}
                 </summary>
                 <div className="px-12 pb-3 text-sm">
                   <p>{l.text}</p>
