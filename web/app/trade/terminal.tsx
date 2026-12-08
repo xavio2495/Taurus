@@ -145,7 +145,7 @@ function Market({ launch }: { launch: Launch }) {
           <TokenImage src={image} token={launch.token} symbol={launch.symbol} className="size-8" first />
           <h1 className="text-base font-bold"><bdi>{launch.symbol}</bdi><span className="font-normal text-muted-foreground">/{unit}</span></h1>
         </div>
-        <dl className="grid flex-1 grid-cols-3 gap-x-4 gap-y-1 tabular-nums sm:grid-cols-6">
+        <dl className="grid w-full grid-cols-3 gap-x-4 gap-y-1 tabular-nums max-md:order-last md:w-auto md:flex-1 xl:grid-cols-6">
           {figure("Price", now ? amount(now.price) : waiting, "text-base")}
           {figure("24h change", moved === null ? "—" : percent(moved), tone(moved))}
           {figure("24h volume", scanned ? `${amount(totals(fills).volume)} ${unit}` : "—")}
