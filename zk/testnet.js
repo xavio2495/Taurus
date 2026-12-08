@@ -321,14 +321,22 @@ async function stall() {
 
 async function finish() {
   const launched = JSON.parse(readFileSync(STALL));
+  const { auction } = launched;
   if ((await client.getBlock()).timestamp < BigInt(launched.revealEnd)) throw new Error("the reveal window is still open");
-  const stranger = kept("stranger.key");
-  await fund([privateKeyToAccount(stranger)], "0.001");
-  const clone = mkdtempSync(`${process.env.TMPDIR ?? `${homedir()}/.cache/taurus-tmp`}/stranger-`);
-  execFileSync("git", ["clone", "-q", "--depth", "1", "https://github.com/xavio2495/Taurus", clone]);
-  const out = execFileSync(`${clone}/zk/settle-stalled.sh`, [launched.auction], { env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, RPC, KEY: stranger }, stdio: ["ignore", "pipe", "inherit"] }).toString();
-  link("settle-by-stranger", JSON.parse(out.trim().split("\n").at(-1)).hash);
-  rmSync(clone, { recursive: true, force: true });
+  const done = parseAbi(["function settled() view returns (bool)", "function withdrawn() view returns (bool)"]);
+  const is = (functionName) => client.readContract({ address: auction, abi: done, functionName });
+  // each step is skipped if an earlier, interrupted run already did it
+  if (await is("settled")) console.log("already settled");
+  else {
+    const stranger = kept("stranger.key");
+    await fund([privateKeyToAccount(stranger)], "0.001");
+    const clone = mkdtempSync(`${process.env.TMPDIR ?? `${homedir()}/.cache/taurus-tmp`}/stranger-`);
+    execFileSync("git", ["clone", "-q", "--depth", "1", "https://github.com/xavio2495/Taurus", clone]);
+    const out = execFileSync(`${clone}/zk/settle-stalled.sh`, [auction], { env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, RPC, KEY: stranger }, stdio: ["ignore", "pipe", "inherit"] }).toString();
+    link("settle-by-stranger", JSON.parse(out.trim().split("\n").at(-1)).hash);
+    rmSync(clone, { recursive: true, force: true });
+  }
+  if (await is("withdrawn")) throw new Error("the pool is already seeded; claim any unclaimed bids on the site and run `node testnet.js sell <token>`");
   await openPool(await chromium.launch({ executablePath: process.env.CHROMIUM }), launched);
 }
 
