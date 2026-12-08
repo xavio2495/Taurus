@@ -11,7 +11,7 @@ import { card } from "../../../circuits/checker/card.js";
 import type { check } from "../../../circuits/checker/check.js";
 import { client, factoryAbi } from "../chain";
 import { ADDRESSES, EXPLORER, LAUNCH } from "../deployments";
-import { short } from "../format";
+import { firstSentence, short } from "../format";
 import type { Launch } from "../launches";
 import type { Metadata } from "../metadata";
 import { TokenImage } from "../token-image";
@@ -58,6 +58,24 @@ function TokenInfo({ launch, openedAt }: { launch: Launch; openedAt: number | un
         <Row label="Opened" value={openedAt ? new Date(openedAt * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Not open"} />
       </dl>
     </section>
+  );
+}
+
+// the first sentence, with the rest one click away
+function Words({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const lead = firstSentence(text);
+  // a text with no sentence end can still be too long for the column
+  const more = lead !== text.trim() || lead.length > 160;
+  return (
+    <>
+      <p className={`break-words ${all ? "whitespace-pre-line" : "line-clamp-4"}`}><bdi>{all ? text : lead}</bdi></p>
+      {more && (
+        <button type="button" className="min-h-6 text-xs text-link underline" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Less" : "More"}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -118,7 +136,7 @@ export function Side({ launch, meta, price, change, rule, warned, canChange, det
       {meta?.description && (
         <div className="text-sm">
           <p className="text-xs text-muted-foreground">In the creator&apos;s own words:</p>
-          <p className="line-clamp-4 break-words whitespace-pre-line">{meta.description}</p>
+          <Words text={meta.description} />
           <p className="flex flex-wrap gap-x-3">
             {meta.links.map((l) => <a key={l.url} className="underline" href={l.url} target="_blank" rel="noopener noreferrer nofollow">{l.domain}</a>)}
           </p>
