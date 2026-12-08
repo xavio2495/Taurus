@@ -39,15 +39,20 @@ async function request({ method, params = [] }) {
 
 async function tradeRun(page, open) {
   await open(1);
-  await page.getByText(/This rule has \d+ warnings?:/).waitFor();
+  await page.getByText(/\d+ warnings? to read before you trade/).waitFor();
   await page.screenshot({ path: `${SHOTS}/trap.png`, fullPage: true });
-  console.log("trap:", await page.getByText(/This rule has \d+ warnings?:/).textContent());
+  console.log("trap:", await page.getByText(/\d+ warnings? to read before you trade/).textContent());
 
-  await open(0);
-  assert.equal(await page.getByText(/This rule has \d+ warning/).count(), 0, "honest rule shows no warning");
+  // a named demo token under the standard rule (Aurora Drift unless TOKEN says otherwise)
+  await open(Number(process.env.TOKEN ?? 12));
+  assert.equal(await page.getByText(/\d+ warnings? to read/).count(), 0, "this rule shows no warning");
   const trade = async (side, amount) => {
     await page.getByRole("radio", { name: side }).check();
-    await page.getByLabel(/^Amount \(/).fill(amount);
+    // a number is typed; "50%" takes that share of the holding with the panel's own button
+    if (amount.endsWith("%")) {
+      await page.getByRole("button", { name: amount, exact: true }).click();
+      await page.waitForFunction(() => [...document.querySelectorAll("form input")].some((i) => i.inputMode === "decimal" && Number(i.value) > 0));
+    } else await page.getByLabel(/^Amount \(/).fill(amount);
     const before = sent.length;
     await page.getByRole("button", { name: "Get quote" }).click();
     await page.getByRole("button", { name: `Confirm ${side.toLowerCase()}` }).click({ timeout: 60_000 });
@@ -66,9 +71,14 @@ async function tradeRun(page, open) {
   };
 
   const balance = await client.getBalance({ address: account.address });
-  const bought = /about ([\d.]+)/.exec(await trade("Buy", SPEND))[1];
-  // sell half of what the buy returned; cut to 6 decimals so it parses at any precision
-  await trade("Sell", (Number(bought) / 2).toFixed(6));
+  await trade("Buy", SPEND);
+  await trade("Sell", "50%");
+  // both show under "Your trades", linking to the transactions just sent
+  await page.getByRole("tab", { name: "Your trades" }).click();
+  const mine = page.getByRole("region", { name: "Holders, your trades and about" });
+  for (const hash of [sent[0], sent[sent.length - 1]]) await mine.locator(`a[href$="${hash}"]`).waitFor({ timeout: 120_000 });
+  await page.screenshot({ path: `${SHOTS}/your-trades.png`, fullPage: true });
+  console.log("both trades are listed under Your trades");
   console.log("spent", formatEther(balance - (await client.getBalance({ address: account.address }))), "OKB net, including gas");
 }
 
