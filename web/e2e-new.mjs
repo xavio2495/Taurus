@@ -71,20 +71,24 @@ try {
   await appears(page.locator('[data-sonner-toast][data-type="success"]'));
 
   await page.getByRole("link", { name: /Open launch/ }).click();
-  await page.getByLabel(/Amount to spend/).fill("0.0001", { timeout: 60_000 });
-  await page.getByRole("button", { name: "Buy", exact: true }).click();
+  await page.getByLabel(/^Amount \(/).fill("0.0001", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Get quote" }).click();
   await page.getByRole("button", { name: "Confirm buy" }).click({ timeout: 60_000 });
-  await appears(page.getByRole("status").filter({ hasText: /^Done/ }), 90_000);
+  await appears(page.getByRole("status").filter({ hasText: /^Done:/ }), 90_000);
   await appears(page.getByRole("cell", { name: "Buy" }), 90_000);
-  await page.getByRole("tab", { name: "Holders" }).click();
+  // the overview carries the audit, the holders and the on-chain answer
+  await page.goto(`${url}/token?id=${count}`);
   await appears(page.getByRole("link", { name: "Liquidity pool" }));
-  await page.getByRole("tab", { name: "Trades" }).click();
   await appears(page.getByText(/Also verified on chain: \d+ free calls/), 90_000);
+  await appears(page.getByText(/(\d+)\/\1 lines proved/));
+  await page.screenshot({ path: `${SHOTS}/overview.png`, fullPage: true });
+  await page.goto(`${url}/launch?id=${count}`); // an old link
+  await page.waitForURL(/\/trade\?id=/);
   // two tiny buys move the price by next to nothing: the chart must be one labelled level line
-  await page.getByLabel(/Amount to spend/).fill("0.000001");
-  await page.getByRole("button", { name: "Buy", exact: true }).click();
+  await page.getByLabel(/^Amount \(/).fill("0.000001");
+  await page.getByRole("button", { name: "Get quote" }).click();
   await page.getByRole("button", { name: "Confirm buy" }).click({ timeout: 60_000 });
-  await appears(page.getByRole("status").filter({ hasText: /^Done/ }), 90_000);
+  await appears(page.getByRole("status").filter({ hasText: /^Done:/ }), 90_000);
   const line = page.locator("path[data-level]");
   await line.waitFor({ state: "attached", timeout: 90_000 }); // a level line has no height, so is never "visible"
   assert.equal(await line.getAttribute("d"), `M0 100H600`, "level, full width, in the middle");
@@ -97,8 +101,8 @@ try {
   await appears(row.getByRole("link", { name: /Quick buy 0\.01 OKB/ }));
   await page.screenshot({ path: `${SHOTS}/table.png`, fullPage: true });
   await row.getByRole("link", { name: /Quick buy/ }).click();
-  await appears(page.getByRole("button", { name: "Buy", exact: true }));
-  assert.equal(await page.getByLabel(/Amount to spend/).inputValue(), "0.01");
+  await appears(page.getByRole("button", { name: "Get quote" }));
+  assert.equal(await page.getByLabel(/^Amount \(/).inputValue(), "0.01");
   assert.equal(await page.getByRole("button", { name: /Confirm/ }).count(), 0, "nothing is quoted or signed by itself");
   await page.goto(url);
   await page.getByRole("button", { name: "grid" }).click();

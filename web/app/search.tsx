@@ -23,7 +23,7 @@ export function Search() {
         <ul className="absolute inset-x-0 top-full z-40 mt-1 border bg-popover text-sm shadow-lg">
           {found.map((l) => (
             <li key={l.id}>
-              <Link href={`/launch?id=${l.id}`} className="flex justify-between gap-2 px-3 py-2 hover:bg-muted" onClick={() => setText("")}>
+              <Link href={`/trade?id=${l.id}`} className="flex justify-between gap-2 px-3 py-2 hover:bg-muted" onClick={() => setText("")}>
                 <bdi className="truncate">{l.name}</bdi>
                 <bdi className="text-muted-foreground">{l.symbol}</bdi>
               </Link>

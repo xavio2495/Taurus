@@ -409,7 +409,7 @@ export function NewLaunch() {
       ))}
       {done && (
         <p>
-          <Link className="underline" href={`/launch?id=${done.id}`}>Open launch #{String(done.id)}</Link>
+          <Link className="underline" href={`/trade?id=${done.id}`}>Open launch #{String(done.id)}</Link>
         </p>
       )}
     </form>

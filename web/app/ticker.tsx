@@ -33,7 +33,7 @@ export function Ticker() {
     const f = fill(s, launch, clock!);
     return (
       <li key={`${s.tx}${s.block}`} className="shrink-0">
-        <Link href={`/launch?id=${launch.id}`} className={`${f.buy ? "text-proved" : "text-warn"} hover:underline`}>
+        <Link href={`/trade?id=${launch.id}`} className={`${f.buy ? "text-proved" : "text-warn"} hover:underline`}>
           {senders.has(s.tx) ? short(senders.get(s.tx)!) : "Someone"} {f.buy ? "bought" : "sold"} {amount(f.tokens)} <bdi>{inText(launch.symbol)}</bdi> for{" "}
           {amount(f.quote)} {launch.quoteSymbol}
         </Link>

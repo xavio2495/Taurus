@@ -38,20 +38,20 @@ async function request({ method, params = [] }) {
 }
 
 async function tradeRun(page, open) {
-  await open(/Taurus Trap/);
-  await page.getByText(/This rule has \d+ warnings?\. Read/).waitFor();
+  await open(1);
+  await page.getByText(/This rule has \d+ warnings?:/).waitFor();
   await page.screenshot({ path: `${SHOTS}/trap.png`, fullPage: true });
-  console.log("trap:", await page.getByText(/This rule has \d+ warnings?\. Read/).textContent());
+  console.log("trap:", await page.getByText(/This rule has \d+ warnings?:/).textContent());
 
-  await open(/Taurus Honest/);
+  await open(0);
   assert.equal(await page.getByText(/This rule has \d+ warning/).count(), 0, "honest rule shows no warning");
   const trade = async (side, amount) => {
     await page.getByRole("radio", { name: side }).check();
-    await page.getByLabel(/Amount to spend/).fill(amount);
+    await page.getByLabel(/^Amount \(/).fill(amount);
     const before = sent.length;
-    await page.getByRole("button", { name: side, exact: true }).click();
+    await page.getByRole("button", { name: "Get quote" }).click();
     await page.getByRole("button", { name: `Confirm ${side.toLowerCase()}` }).click({ timeout: 60_000 });
-    const outcome = page.getByRole("status").filter({ hasText: "Done" }).or(page.locator("form [role=alert]").last());
+    const outcome = page.getByRole("status").filter({ hasText: "Done:" }).or(page.locator("form [role=alert]").last());
     await outcome.filter({ hasText: /Done|refused|Error|error|fail|revert/ }).first().waitFor({ timeout: 120_000 });
     const text = await outcome.first().textContent();
     await page.screenshot({ path: `${SHOTS}/${side.toLowerCase()}.png`, fullPage: true });
@@ -91,7 +91,7 @@ async function launchRun(page) {
     console.log(`  ${EXPLORER}${hash} gas ${receipt.gasUsed}`);
   }
   await page.getByRole("link", { name: /Open launch/ }).click();
-  await page.getByRole("heading", { name: "Trade", exact: true }).waitFor({ timeout: 90_000 });
+  await page.getByRole("form", { name: "Order" }).waitFor({ timeout: 90_000 });
   console.log("launch page:", page.url());
   console.log("key A cost", formatEther(start - (await client.getBalance({ address: account.address }))), "OKB, of which 0.001 is the bond");
 }
@@ -116,7 +116,7 @@ async function refuteRun(page, open) {
 
   const button = page.getByRole("button", { name: "Refute" });
   for (let i = 0; i < 6 && !(await button.count()); i++) {
-    await open(/Taurus Trap/);
+    await open(1);
     await button.waitFor({ timeout: 20_000 }).catch(() => {});
   }
   await page.screenshot({ path: `${SHOTS}/live-bond-open.png`, fullPage: true });
@@ -154,10 +154,10 @@ try {
     window.ethereum = { request: (args) => window.walletRequest(args), on() {}, removeListener() {} };
   });
 
-  const open = async (name) => {
-    await page.goto(SITE);
-    await page.getByRole("link", { name }).first().click();
-    await page.getByRole("heading", { name: "Trade", exact: true }).waitFor({ timeout: 60_000 });
+  // the two example launches: #0 follows the honest rule, #1 the trap
+  const open = async (id) => {
+    await page.goto(`${SITE}/trade?id=${id}`);
+    await page.getByRole("form", { name: "Order" }).waitFor({ timeout: 90_000 });
   };
 
   if (process.argv[2] === "launch") await launchRun(page);

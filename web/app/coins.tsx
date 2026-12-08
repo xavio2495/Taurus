@@ -17,18 +17,34 @@ import { amount, percent, short, span } from "./format";
 import { current, useLaunches, type Launch, type Now } from "./launches";
 import { readMetadata } from "./metadata";
 import { Spark, moves } from "./spark";
+import { Summary } from "./summary";
 import { Mark, Stamp } from "./stamp";
 import { change, fill, totals, type Fill } from "./stats";
 import { useTape } from "./tape";
 import { looksLikeCurrency } from "./text";
 import { TokenImage } from "./token-image";
 
+// launches made while testing: reachable by their address, out of the way here
+const HIDDEN = new Set<number>(LAUNCH.hiddenLaunchIds);
 const TABS = [["trending", "Trending"], ["movers", "Movers"], ["new", "New"], ["auctions", "Auctions"], ["oldest", "Oldest"], ["last", "Last trade"]];
 const WINDOWS = [["5m", 300], ["1h", 3600], ["6h", 21_600], ["24h", 86_400]] as const;
 type Extra = { image?: string; now?: Now | null; warnings?: number | null };
 type Row = Launch & Extra & {
   auctionLive?: AuctionSummary; fills: Fill[]; moved: number | null; volume: number; trades: number; last: number;
 };
+
+// where the price now sits between the day's lowest and highest
+function Range({ prices, price }: { prices: number[]; price?: number }) {
+  if (!price) return <span className="text-muted-foreground">—</span>;
+  const low = Math.min(...prices, price);
+  const high = Math.max(...prices, price);
+  const at = high === low ? 0.5 : (price - low) / (high - low);
+  return (
+    <span className="relative block h-1 w-20 bg-muted" role="img" aria-label={`Low ${amount(low)}, now ${amount(price)}, high ${amount(high)}`} title={`${amount(low)} to ${amount(high)}`}>
+      <span className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 bg-primary" style={{ left: `${at * 100}%` }} />
+    </span>
+  );
+}
 
 const tone = (n: number | null) => (n === null ? "" : n > 5e-5 ? "text-proved" : n < -5e-5 ? "text-warn" : "");
 
@@ -43,6 +59,7 @@ export function Coins() {
   const [view, setView] = useState("grid");
   const [quick, setQuick] = useState("0.01");
   const [clockNow, setNow] = useState(0);
+  const [showTests, setShowTests] = useState(false);
 
   useEffect(() => {
     const tick = () => setNow(Date.now() / 1000);
@@ -50,6 +67,7 @@ export function Coins() {
       tick();
       setView(localStorage.getItem("taurus:view") ?? "grid");
       setQuick(localStorage.getItem("taurus:quick") ?? "0.01");
+      setShowTests(localStorage.getItem("taurus:tests") === "1");
     });
     const timer = setInterval(tick, 15_000);
     return () => {
@@ -82,7 +100,7 @@ export function Coins() {
 
   if (launches === "error") return <p className="py-8">Could not read the tokens from testnet. Reload to try again.</p>;
 
-  const rows: Row[] = (launches ?? []).map((l) => {
+  const rows: Row[] = (launches ?? []).filter((l) => showTests || !HIDDEN.has(l.id)).map((l) => {
     const fills = tape.clock ? (byPool.get(l.poolId) ?? []).map((s) => fill(s, l, tape.clock!)) : [];
     const more = extra[l.id] ?? {};
     const all = totals(fills);
@@ -95,6 +113,14 @@ export function Coins() {
       volume: all.volume, trades: all.buys + all.sells, last: all.last,
     };
   });
+  // OKB traded in each of the last 24 hours, on the tokens listed here that are priced in it
+  const hours = tape.complete
+    ? rows.filter((r) => r.quoteSymbol === "OKB").flatMap((r) => r.fills).reduce((out, f) => {
+        const ago = Math.floor((clockNow - f.time) / 3600);
+        if (ago >= 0 && ago < 24) out[23 - ago] += f.quote;
+        return out;
+      }, Array<number>(24).fill(0))
+    : null;
   const by = (key: (r: Row) => number) => [...rows].sort((a, b) => key(b) - key(a));
   const shown =
     tab === "trending" ? by((r) => r.volume).filter((r) => r.volume > 0)
@@ -116,7 +142,7 @@ export function Coins() {
   const moved = (r: Row) => <span className={tone(r.moved)}>{r.moved === null ? "—" : percent(r.moved)}</span>;
   const buyLink = (r: Row) =>
     r.now && (
-      <Link href={`/launch?id=${r.id}&buy=${encodeURIComponent(quick)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+      <Link href={`/trade?id=${r.id}&buy=${encodeURIComponent(quick)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
         Quick buy {quick} {r.quoteSymbol}
       </Link>
     );
@@ -127,6 +153,7 @@ export function Coins() {
 
   return (
     <>
+      <Summary rows={rows} hours={hours} now={clockNow} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <nav aria-label="Sort tokens" className="flex flex-wrap gap-1">
           {TABS.map(([key, label]) => (
@@ -151,6 +178,11 @@ export function Coins() {
             </Button>
           ))}
         </div>
+        <label className="flex items-center gap-1 text-xs text-muted-foreground">
+          <input type="checkbox" className="accent-primary" checked={showTests}
+            onChange={(e) => { setShowTests(e.target.checked); localStorage.setItem("taurus:tests", e.target.checked ? "1" : "0"); }} />
+          Show test launches
+        </label>
         {view === "table" && (
           <label className="flex items-center gap-1 text-sm">
             Quick buy
@@ -168,7 +200,7 @@ export function Coins() {
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {shown.map((r, i) => (
             <li key={r.id}>
-              <Link href={`/launch?id=${r.id}`} className="block h-full border bg-card hover:border-foreground">
+              <Link href={`/trade?id=${r.id}`} className="block h-full border bg-card hover:border-foreground">
                 <div className="relative">
                   <TokenImage src={r.image} token={r.token} symbol={r.symbol} className="aspect-square w-full border-0 border-b text-2xl" pixels={320} first={i < 2} />
                   <span className="absolute top-1.5 left-1.5"><Mark warnings={r.warnings} canChange={canChange} /></span>
@@ -203,33 +235,41 @@ export function Coins() {
             <TableRow>
               <TableHead>Coin</TableHead>
               <TableHead>Last 24h</TableHead>
+              <TableHead>24h range</TableHead>
               <TableHead className="text-right">Market cap</TableHead>
               <TableHead className="text-right">Change</TableHead>
               <TableHead className="text-right">Age</TableHead>
               <TableHead className="text-right">24h volume</TableHead>
               <TableHead className="text-right">24h trades</TableHead>
               <TableHead>Rule check</TableHead>
-              <TableHead><span className="sr-only">Quick buy</span></TableHead>
+              <TableHead><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {shown.map((r) => (
-              <TableRow key={r.id}>
+              <TableRow key={r.id} className="h-12">
                 <TableCell>
-                  <Link href={`/launch?id=${r.id}`} className="flex items-center gap-2 hover:underline">
+                  <Link href={`/trade?id=${r.id}`} className="flex items-center gap-2 hover:underline">
                     <TokenImage src={r.image} token={r.token} symbol={r.symbol} className="size-8 text-xs" pixels={64} />
                     <span className="max-w-40 truncate font-semibold"><bdi>{r.name}</bdi></span>
                     <bdi className="text-muted-foreground">{r.symbol}</bdi>
                   </Link>
                 </TableCell>
                 <TableCell><Spark prices={r.fills.map((f) => f.price)} className="block h-6 w-24" /></TableCell>
+                <TableCell><Range prices={r.fills.map((f) => f.price)} price={r.now?.price} /></TableCell>
                 <TableCell className="text-right">{cap(r)}</TableCell>
                 <TableCell className="text-right">{r.now ? moved(r) : "—"}</TableCell>
                 <TableCell className="text-right">{age(r)}</TableCell>
                 <TableCell className="text-right">{r.now && (tape.complete || tape.covered >= clockNow - r.now.openedAt) ? amount(r.volume) : "—"}</TableCell>
                 <TableCell className="text-right">{r.now && (tape.complete || tape.covered >= clockNow - r.now.openedAt) ? r.trades : "—"}</TableCell>
                 <TableCell><Stamp warnings={r.warnings} canChange={canChange} /></TableCell>
-                <TableCell className="text-right">{buyLink(r)}</TableCell>
+                <TableCell>
+                  <span className="flex justify-end gap-1">
+                    {buyLink(r)}
+                    <Link href={`/trade?id=${r.id}`} className={buttonVariants({ size: "sm" })}>Trade</Link>
+                    <Link href={`/token?id=${r.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Details</Link>
+                  </span>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

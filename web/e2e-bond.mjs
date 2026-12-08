@@ -27,7 +27,7 @@ await client.waitForTransactionReceipt({ hash: posted });
 const me = "0x00000000000000000000000000000000000b1dde";
 const { page, problems, miner, url, appears, stop } = await start(me);
 try {
-  await page.goto(`${url}/launch?id=${launchId}`);
+  await page.goto(`${url}/token?id=${launchId}`);
   await appears(page.getByText("you receive half; half is burned"));
   await page.screenshot({ path: `${SHOTS}/bond-open.png`, fullPage: true });
   const burn = "0x000000000000000000000000000000000000dEaD";
@@ -54,7 +54,7 @@ try {
   await page.reload();
   await appears(page.getByText("this rule's pin counts don't match the schema"), 60_000);
   assert.equal(await page.getByText("Proved:").count(), 0, "nothing is shown as proved");
-  assert.equal(await page.getByRole("heading", { name: "Trade", exact: true }).count(), 0, "no trading");
+  assert.equal(await page.getByRole("form", { name: "Order" }).count(), 0, "no trading");
   await page.screenshot({ path: `${SHOTS}/refused.png`, fullPage: true });
   assert.deepEqual(problems, []);
   console.log("bond e2e ok", SHOTS);

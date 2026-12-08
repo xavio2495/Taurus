@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join } from "node:path";
 import { chromium } from "playwright-core";
-import { createTestClient, http, parseEther, publicActions, walletActions } from "viem";
+import { createTestClient, http, parseAbi, parseEther, publicActions, walletActions } from "viem";
 
 export const RPC = "http://127.0.0.1:8546";
 export const SHOTS = process.env.SHOTS ?? `${homedir()}/.cache/taurus-tmp/shots`;
@@ -22,10 +22,33 @@ export const as = async (address) => {
   return address;
 };
 
+// A fork fetches every slot from upstream the first time it is read, and the pages read every launch at once.
+// Reading them here first keeps the pages inside their time limits.
+async function warm() {
+  const { LaunchFactory, TokenMetadata, RuleHook } = deployments("1952-launch");
+  const { StateView } = deployments("1952");
+  const abi = parseAbi([
+    "struct Launch { address token; address quote; address launcher; address auction; uint256 circuitId; bytes32 netlistHash; bytes32 poolId; }",
+    "function count() view returns (uint256)", "function getLaunch(uint256) view returns (Launch)",
+    "function name() view returns (string)", "function symbol() view returns (string)",
+    "function get(uint256) view returns (bool, string, bytes, string, string)",
+    "function getSlot0(bytes32) view returns (uint160, int24, uint24, uint24)",
+    "function pools(bytes32) view returns (uint256, uint256, uint256, address, uint64, uint8, bool)",
+  ]);
+  const read = (address, functionName, args = []) => client.readContract({ address, abi, functionName, args });
+  const count = Number(await read(LaunchFactory, "count"));
+  for (let id = 0n; id < count; id++) {
+    const l = await read(LaunchFactory, "getLaunch", [id]);
+    await Promise.all([read(l.token, "name"), read(l.token, "symbol"), read(TokenMetadata, "get", [id]),
+      read(StateView, "getSlot0", [l.poolId]), read(RuleHook, "pools", [l.poolId])]);
+  }
+}
+
 export async function start(me) {
   // never hang: a wedged node or browser must end the run
-  setTimeout(() => { console.error("e2e timed out"); process.exit(1); }, 240_000).unref();
+  setTimeout(() => { console.error("e2e timed out"); process.exit(1); }, 330_000).unref();
   mkdirSync(SHOTS, { recursive: true });
+  await warm();
   const site = new URL("./out", import.meta.url).pathname;
   const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
   const server = createServer((req, res) => {

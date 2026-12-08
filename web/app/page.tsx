@@ -1,22 +1,22 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Coins } from "./coins";
+import { Hint } from "./ui";
 
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-4">
-      <h1 className="text-lg font-bold text-balance">Tokens that show their trading rules before you buy</h1>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Your browser checks each token&apos;s rule on every input. The mark counts the lines it could not prove. It says
-        nothing about price or what holders do.
-      </p>
+      <h1 className="mb-3 flex flex-wrap items-center gap-2 text-lg font-bold">
+        Trading rules you can check before you buy
+        <Hint label="What the mark on each token means">
+          Your browser checks each token&apos;s rule on every input. The mark counts the lines it could not prove. It says
+          nothing about price or what holders do. <Link className="underline" href="/about">More</Link>
+        </Hint>
+      </h1>
       {/* the chosen tab is in the address, which only the browser knows */}
       <Suspense>
         <Coins />
       </Suspense>
-      <p className="mt-8 text-sm">
-        <Link className="underline" href="/about">Under the hood: example rules, gas and contract addresses</Link>
-      </p>
     </main>
   );
 }

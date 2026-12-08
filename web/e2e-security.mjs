@@ -40,7 +40,7 @@ const whale = await as("0x000000000000000000000000000000000000feed");
 await client.setBalance({ address: whale, value: parseEther("1000") });
 const { page, problems, url, appears, stop } = await start(me);
 try {
-  await page.goto(`${url}/launch?id=${id}`);
+  await page.goto(`${url}/token?id=${id}`);
   await appears(page.getByText("This token calls itself OKB. It is not that currency."));
   const body = await page.locator("body").innerText();
   assert.ok(!/[‮​]/.test(body), "no bidi or zero-width characters on the page");
@@ -49,17 +49,19 @@ try {
   await appears(page.getByText("Made by", { exact: false }).or(page.getByText("hello")));
   assert.equal(await page.locator("header img[src^='blob:']").count() + await page.locator("main img[src^='blob:']").count(), 0, "oversized picture not drawn");
 
+  await page.goto(`${url}/trade?id=${id}`);
+  await appears(page.getByRole("form", { name: "Order" }), 90_000);
   // partial fill is said before signing
-  const amount = page.getByLabel(/Amount to spend/);
+  const amount = page.getByLabel(/^Amount \(/);
   await amount.fill("500");
   await client.setBalance({ address: me, value: parseEther("1000") });
-  await page.getByRole("button", { name: "Buy", exact: true }).click();
+  await page.getByRole("button", { name: "Get quote" }).click();
   await appears(page.getByText(/Partial fill: only/));
 
   // quote, then someone moves the price past 5% before the confirmation
   await amount.fill("0.001");
-  await page.getByRole("button", { name: "Buy", exact: true }).click();
-  await appears(page.getByText(/You get about .* \(this token\)/));
+  await page.getByRole("button", { name: "Get quote" }).click();
+  await appears(page.getByRole("region", { name: "Quote" }).getByText(/\(this token\)/));
   const key = { currency0: ZERO, currency1: token, fee: 0, tickSpacing: 60, hooks: RuleHook };
   await mined(await client.writeContract({
     account: whale, address: PoolSwapTest, abi, functionName: "swap", value: parseEther("100"),
@@ -71,7 +73,7 @@ try {
   assert.equal(await held(), 0n, "nothing was bought");
   await page.screenshot({ path: `${SHOTS}/moved.png`, fullPage: true });
   await page.getByRole("button", { name: "Confirm buy" }).click();
-  await appears(page.getByRole("status").filter({ hasText: /^Done/ }), 90_000);
+  await appears(page.getByRole("status").filter({ hasText: /^Done:/ }), 90_000);
   assert.ok((await held()) > 0n, "the second confirmation, on the new figure, buys");
   assert.deepEqual(problems, []);
   console.log("security e2e ok", SHOTS);
