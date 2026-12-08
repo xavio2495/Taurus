@@ -105,7 +105,7 @@ function Watch({ address, state, price, lots }: {
 }
 
 /** The auction panel. A page that knows its auction passes it (with key={auction}); otherwise ?a= or the demo. */
-export function Auction({ auction }: { auction?: Address }) {
+export function Auction({ auction, compact }: { auction?: Address; compact?: boolean }) {
   const [chosenAddress, setAddress] = useState<Address>();
   const candidate = auction ?? chosenAddress;
   // nothing is read from, shown for or sent to an address until it is known to be ours
@@ -276,7 +276,7 @@ export function Auction({ auction }: { auction?: Address }) {
           <dt className="text-muted-foreground">For sale</dt><dd>{tokens(config.supplyLots)}</dd>
           <dt className="text-muted-foreground">Lowest price</dt><dd>{perToken(config.reservePrice)}</dd>
           <dt className="text-muted-foreground">Bids</dt><dd>{bids.length} of 16</dd>
-          <dt className="text-muted-foreground">Auction</dt><dd className="break-all font-mono">{address}</dd>
+          {!compact && <><dt className="text-muted-foreground">Auction</dt><dd className="break-all font-mono">{address}</dd></>}
         </dl>
         </CardContent>
       </Card>
