@@ -7,15 +7,16 @@ import { fetchRule } from "../../../circuits/checker/chain.js";
 import { contractsCanChange } from "../badge";
 import { CHECK_RPCS } from "../chain";
 import { checkRule } from "../check";
-import { LAUNCH } from "../deployments";
+import { ADDRESSES, LAUNCH } from "../deployments";
 import { launches } from "../launches";
+import { ruleOf } from "./find.ts";
 
 export type Gate = { warned: string[]; noNewBids?: string };
 
 const WAIT: Gate = { warned: [], noNewBids: "Checking the trading rule before offering a bid…" };
 
 async function check(auction: Address): Promise<Gate> {
-  const launch = (await launches()).find((l) => l.auction.toLowerCase() === auction.toLowerCase());
+  const launch = await ruleOf(auction, ADDRESSES.OpeningAuction, launches);
   if (!launch) return { warned: [] };
   const [rule, canChange] = await Promise.all([
     fetchRule(CHECK_RPCS, LAUNCH.LaunchFactory, launch.id).then((r) => checkRule(r.bytes)),

@@ -39,11 +39,13 @@ async function read(): Promise<Launch[]> {
 }
 
 let cache: Promise<Launch[]> | undefined;
-export const launches = () =>
-  (cache ??= read().catch((e) => {
+export const launches = (fresh = false) => {
+  if (fresh) cache = undefined;
+  return (cache ??= read().catch((e) => {
     cache = undefined;
     throw e;
   }));
+};
 
 export function useLaunches() {
   const [list, setList] = useState<Launch[] | "error">();
